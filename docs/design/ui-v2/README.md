@@ -56,15 +56,15 @@ commit that built it.
 | UI-D1a | A slot shows the family member used last; one click runs it and opens the list, moving onto the drawing closes it | built (e2dad48, revised after testing) | states |
 | UI-D1c | Hover with intent: 400 ms on a slot opens its list (no tool change); with a list open, hover switches families at once; 250 ms grace before closing on the drawing; option in Settings (NN/g and Baymard: hover delay against accidental opening and flicker) | built (v1.1) | — |
 | UI-D1b | `calib` leaves the rail (K, `CALIB`, Calibrate in Straturi) | built (e2dad48) | editor-layers |
-| UI-D2 | Context bar replaces the page-tab row; legend as a chip on the canvas | built (6f08861); tool defaults (tolerance, text height) not yet | editor-properties, editor-dimension-tool |
+| UI-D2 | Context bar replaces the page-tab row; legend as a chip on the canvas | built (6f08861); tool defaults: text height (v1.1), tolerance of new dimensions (v1.5) | editor-properties, editor-dimension-tool |
 | UI-D3 | Panel tabs Proprietăți / Straturi / Adnotări | built (b49c869) | editor-properties, editor-layers, editor-annotations |
 | UI-D3a | The keys summary leaves the panel when a document is open | built (b49c869); on the start screen as a link to the Keys dialog | — |
 | UI-D4 | Header: search field, icon buttons, Export split button; one document | built (5f27a88) | editor-* |
-| UI-D4a | Several documents as tabs | planned | editor-* (second chip) |
+| UI-D4a | Several documents as tabs | built (v1.5): one document loaded at a time, the others kept as tabs (undo, page, zoom kept in the browser), max 8, hidden on a phone | editor-* (second chip) |
 | UI-D5 | Status bar: wide command line, toggle chips | built (452f1cc) | editor-*, states |
 | UI-D6 | Accent fill only for the primary action; `--accent-tint` for state; tabular figures for values (research F7) | built (452f1cc) | all |
 | UI-D7 | Start screen: drop zone, a card on layers with the Keys link, recent documents as cards | built (5f27a88) | start |
-| UI-D7a | Thumbnails of recent documents (needs a backend endpoint) | planned | start |
+| UI-D7a | Thumbnails of recent documents (needs a backend endpoint) | built (v1.5): `GET /api/doc/{id}/thumb`, cards as on the board, search by name | start |
 | UI-D8 | Export dialog: PDF / DXF kept, one line per format, OCR stays a PDF option; toast with the file size | built (v1.1) | states |
 | UI-D19 | Settings by scope: a section list on the left (Current document: Dimension style, Sheet and revisions; All documents: Interface, Commands and menu, Workspace), one pane at a time, a live preview of the dimension style; document panes take effect on Apply, app panes are saved at once | built (v1.1) | — |
 
@@ -152,8 +152,8 @@ commit that built it.
   a chevron next to it (`#btnExportMenu`) opens a small menu (PDF / DXF) that calls
   `exportDialog(app, { fmt })` with the format preselected.
 - The save state stays next to the document name.
-- Not in scope: several open documents as tabs (the second tab in the mockup is a future idea; the app
-  holds one document).
+- Several open documents as tabs: UI-D4a (v1.5), the editor still holds one document, the others are
+  kept as tabs and loaded again when shown.
 
 ### UI-D5 — Status bar and command line
 

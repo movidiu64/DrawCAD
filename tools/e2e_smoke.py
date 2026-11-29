@@ -352,6 +352,60 @@ def main(url, out):
         assert "@0,30" in hist and "[C]" in hist and "Diametrul" in hist, hist
         page.screenshot(path=str(out / "istoric_f2.png"))
         page.keyboard.press("F2")
+        # 18b. TRIM, EXTEND (and Shift in TRIM), OFFSET with a typed distance, on drawn lines (CMD-D17)
+        H = page.evaluate("window.cotare.doc.pages[0].h") / MM
+
+        def cl_up(x, y, shift=False):  # mm from the bottom-left corner, as typed points
+            if shift:
+                page.keyboard.down("Shift")
+            click(x, H - y)
+            if shift:
+                page.keyboard.up("Shift")
+
+        def last_lines(n):
+            return page.evaluate(f"""window.cotare.annots.filter(a => a.type === 'shape' && a.kind === 'line').slice(-{n})
+                .map(a => a.pts.map(p => [Math.round(p[0] / (72/25.4) * 10) / 10, Math.round(((window.cotare.doc.pages[0].h - p[1]) / (72/25.4)) * 10) / 10]))""")
+
+        for pts in (("100,80", "@40,0"), ("130,70", "@0,20"), ("110,85", "@10,0")):
+            page.keyboard.press("i")
+            typed(*pts)
+            page.keyboard.press("Escape")
+            page.keyboard.press("Escape")
+        page.evaluate(f"() => {{ const h = window.cotare.doc.pages[0].h; window.cotare.view.zoomToBox([90*{MM}, h - 100*{MM}, 145*{MM}, h - 60*{MM}]); }}")
+        page.wait_for_timeout(300)
+        page.click("#cmdIn")
+        typed("TR")
+        cl_up(135, 80)
+        assert last_lines(3)[0] == [[100, 80], [130, 80]], last_lines(3)
+        cl_up(119, 85, shift=True)  # Shift: extend instead
+        assert last_lines(3)[2] == [[110, 85], [130, 85]], last_lines(3)
+        page.keyboard.press("Enter")
+        assert page.evaluate("window.cotare.tool") == "select"
+        page.click("#cmdIn")
+        typed("O", "5")
+        cl_up(110, 80)
+        cl_up(110, 70)
+        page.keyboard.press("Enter")
+        assert last_lines(4)[1] == [[100, 75], [130, 75]], last_lines(4)  # the copy goes right after its source
+        # EXTEND along a fence: a click beside the objects, a click across two short lines
+        for pts in (("105,76.5", "@10,0"), ("105,78.5", "@10,0")):
+            page.keyboard.press("i")
+            typed(*pts)
+            page.keyboard.press("Escape")
+            page.keyboard.press("Escape")
+        page.click("#cmdIn")
+        typed("EX")
+        cl_up(113, 79.3)
+        cl_up(113, 75.8)
+        assert last_lines(2) == [[[105, 76.5], [130, 76.5]], [[105, 78.5], [130, 78.5]]], last_lines(2)
+        page.keyboard.press("Escape")
+        # one undo step for the whole fence, then the two lines go (the later steps work on the last lines)
+        page.keyboard.press("Control+z")
+        assert last_lines(2) == [[[105, 76.5], [115, 76.5]], [[105, 78.5], [115, 78.5]]], last_lines(2)
+        page.keyboard.press("Control+z")
+        page.keyboard.press("Control+z")
+        assert last_lines(1) == [[[110, 85], [130, 85]]], last_lines(1)
+        page.screenshot(path=str(out / "taie_prelungeste.png"))
         # 19. typed snap override: CEN, then a click on the edge of the Ø10 hole takes its center
         page.evaluate("() => { const v = window.cotare.view; v.zoom = 2.2; v.panX = -125*72/25.4*2.2; v.panY = -80*72/25.4*2.2; v.afterZoom(); }")
         page.wait_for_timeout(300)
@@ -621,7 +675,7 @@ def main(url, out):
         page.screenshot(path=str(out / "editor.png"))
 
         kinds = page.evaluate("window.cotare.annots.map(a => a.type)")
-        assert len(kinds) == 36, kinds
+        assert len(kinds) == 40, kinds
 
         # an image (a logo): the tool asks for the file, a drag places it with its proportions
         from PIL import Image as _Image
@@ -636,7 +690,7 @@ def main(url, out):
         page.mouse.down()
         page.mouse.move(x1, y1, steps=4)
         page.mouse.up()
-        page.wait_for_function("window.cotare.annots.length === 37 && window.cotare.selected().type === 'image'")
+        page.wait_for_function("window.cotare.annots.length === 41 && window.cotare.selected().type === 'image'")
         r = page.evaluate("window.cotare.selected().r")
         assert abs((r[2] - r[0]) / (r[3] - r[1]) - 3) < 0.05, r  # 300 × 100 px → 3:1
 
@@ -649,7 +703,7 @@ def main(url, out):
         page.wait_for_selector("[data-tbput='0']")
         page.click("[data-tbput='0']")
         click(270, 200)
-        page.wait_for_function("window.cotare.annots.length === 38 && window.cotare.selected() && window.cotare.selected().type === 'tblock'")
+        page.wait_for_function("window.cotare.annots.length === 42 && window.cotare.selected() && window.cotare.selected().type === 'tblock'")
         page.fill("#tbf_titlu", "Arbore")
         page.press("#tbf_titlu", "Escape")
         txt = page.evaluate("window.cotare.builtOf(window.cotare.annots.find(a => a.type === 'tblock')).prims.filter(p => p.t === 'T').map(p => p.txt)")
@@ -663,13 +717,13 @@ def main(url, out):
         page.mouse.down()
         page.mouse.move(x1, y1, steps=4)
         page.mouse.up()
-        page.wait_for_function("window.cotare.annots.length === 39 && window.cotare.selected().type === 'cloud'")
+        page.wait_for_function("window.cotare.annots.length === 43 && window.cotare.selected().type === 'cloud'")
         page.evaluate("window.cotare.setTool('comment')")
         click(150, 40)
         page.wait_for_selector("#cTxt")
         page.fill("#cTxt", "De verificat cu clientul")
         page.press("#cTxt", "Escape")
-        page.wait_for_function("window.cotare.annots.length === 40")
+        page.wait_for_function("window.cotare.annots.length === 44")
         page.evaluate("window.cotare.setTool('select')")
 
         # a stamp from the list and a QR code with the drawing number from the title block
@@ -677,10 +731,10 @@ def main(url, out):
         page.wait_for_selector("[data-st]")
         page.click("[data-st='VERIFICAT']")
         click(150, 60)
-        page.wait_for_function("window.cotare.annots.length === 41 && window.cotare.tool === 'select'")
+        page.wait_for_function("window.cotare.annots.length === 45 && window.cotare.tool === 'select'")
         page.evaluate("window.cotare.setTool('qr')")
         click(240, 150)
-        page.wait_for_function("window.cotare.annots.length === 42 && window.cotare.selected().type === 'qr'")
+        page.wait_for_function("window.cotare.annots.length === 46 && window.cotare.selected().type === 'qr'")
         page.fill("#qNr", "ARB-01")
         page.press("#qNr", "Enter")
         assert "ARB-01" in page.inner_text(".qrtext"), page.inner_text(".qrtext")
@@ -734,8 +788,8 @@ def main(url, out):
         # reopen: dimensions come back editable
         prev_id = page.evaluate("window.cotare.doc.id")
         page.set_input_files("#fileInput", str(path))
-        # wait for the new document (loading takes time), not the old one which already had 36 annotations
-        page.wait_for_function(f"window.cotare.doc && window.cotare.doc.id !== '{prev_id}' && window.cotare.doc.fromExport && window.cotare.annots.length === 42")
+        # wait for the new document (loading takes time), not the old one which already had 40 annotations
+        page.wait_for_function(f"window.cotare.doc && window.cotare.doc.id !== '{prev_id}' && window.cotare.doc.fromExport && window.cotare.annots.length === 46")
         # the export knows its revision; opening it does not change the number yet
         rev0 = page.evaluate("[window.cotare.settings.revNo, window.cotare.settings.exportedRev]")
         assert rev0[0] == rev0[1], rev0
@@ -799,13 +853,61 @@ def main(url, out):
             print("DWG: OK")
         else:
             print("DWG: LibreDWG not installed, skipped")
+        # the documents opened one after another stayed open as tabs (UI-D4a): one click shows another
+        # one again, × closes a tab; with the others closed, closing goes to the start page
+        tabs = page.evaluate("window.cotare.tabs.map((t) => t.id)")
+        assert len(tabs) >= 2, tabs
+        cur = page.evaluate("window.cotare.doc.id")
+        other = [t for t in tabs if t != cur][-1]
+
+        def crowd():  # little room: the other tabs are behind the "N ▾" button
+            return page.evaluate("document.getElementById('docTabs').classList.contains('crowd')")
+
+        def show_tab(doc_id):
+            if crowd():
+                page.click("#docTabs .tabmore")
+                page.click(f'#docTabs .tabmenu [data-tab="{doc_id}"]')
+            else:
+                page.click(f'#docTabs .doctab [data-tab="{doc_id}"]')
+            page.wait_for_function(f"window.cotare.doc && window.cotare.doc.id === '{doc_id}'")
+
+        show_tab(other)
+        show_tab(cur)
+        # a save that fails (server not answering) is not lost when another tab is shown: it is kept,
+        # shown again with its document, and sent once the server answers
+        show_tab(other)
+        k_err = len(errors)
+        page.route("**/api/doc/*/state", lambda r: r.abort() if r.request.method == "PUT" else r.continue_())
+        n0 = page.evaluate("window.cotare.annots.length")
+        page.keyboard.press("i")
+        typed("20,20", "@30,0")
+        page.keyboard.press("Escape")
+        page.keyboard.press("Escape")
+        page.wait_for_function("document.getElementById('saveState').textContent.includes('Nesalvat')", timeout=10000)
+        show_tab(cur)
+        show_tab(other)
+        assert page.evaluate("window.cotare.annots.length") == n0 + 1
+        show_tab(cur)
+        page.unroute("**/api/doc/*/state")
+        page.wait_for_function("!(window.cotare.unsaved && window.cotare.unsaved.size)", timeout=15000)
+        errors[k_err:] = [e for e in errors[k_err:] if "ERR_FAILED" not in e]  # the saves refused on purpose
+        saved = page.evaluate(f"fetch('api/doc/{other}').then(r => r.json()).then(j => j.state.annots.length)")
+        assert saved == n0 + 1, (saved, n0)
+        while page.evaluate("window.cotare.tabs.length") > 1:
+            if crowd():
+                page.click("#docTabs .tabmore")
+                page.click("#docTabs .tabmenu [data-tabclose] >> nth=0")
+            else:
+                page.click("#docTabs .doctab [data-tabclose] >> nth=0")
+        assert page.evaluate("window.cotare.tabs.length") == 1
+        print("Tabs: OK")
         # closing without changes: straight to the start page
         page.click("#btnClose")
         page.wait_for_function("window.cotare.doc === null && !document.getElementById('emptyState').hidden")
         page.wait_for_function("document.querySelectorAll('#recentList [data-doc]').length >= 1", timeout=5000)
         # reopen the export from Recent (the DXF is the newest), one change, then close with the prompt
         page.click(f'#recentList [data-doc="{export_id}"]')
-        page.wait_for_function("window.cotare.doc !== null && window.cotare.annots.length === 42")
+        page.wait_for_function("window.cotare.doc !== null && window.cotare.annots.length === 46")
         page.wait_for_timeout(300)
         # page operations are history steps: rotate, Ctrl+Z; delete a page, Ctrl+Z, Ctrl+Y, Ctrl+Z
         snap_a = page.evaluate("JSON.stringify(window.cotare.annots)")
@@ -832,7 +934,7 @@ def main(url, out):
         page_step("Control+y")
         assert page.evaluate("window.cotare.doc.pages.length") == 1
         page_step("Control+z")
-        assert page.evaluate("window.cotare.doc.pages.length") == 2 and page.evaluate("window.cotare.annots.length") == 42
+        assert page.evaluate("window.cotare.doc.pages.length") == 2 and page.evaluate("window.cotare.annots.length") == 46
         # Ctrl+K: command search by name (Romanian, without diacritics), Enter runs it; ? opens the sheet
         page.keyboard.press("Control+k")
         page.wait_for_selector("#pkQ")
@@ -858,6 +960,32 @@ def main(url, out):
         assert rect[0] == "rect" and abs(rect[1] - 50) < 1e-6 and abs(rect[2] - 30) < 1e-6, rect
         page.keyboard.press("Control+z")
         page.evaluate("window.cotare.setTool('select')")
+        # own symbols: B saves two annotations with a base point and a name, I places them, L opens the library
+        n_before = page.evaluate("window.cotare.annots.length")
+        page.evaluate("window.cotare.selectMany(window.cotare.annots.filter(a => a.type === 'shape' && a.kind === 'line').slice(-2).map(a => a.id))")
+        page.click("#cmdIn")
+        typed("B")
+        assert page.evaluate("window.cotare.tool") == "symSave"
+        click(100, 40)
+        page.wait_for_function("!!window.cotare.cmdAsk")
+        page.keyboard.type("Doua linii")
+        page.keyboard.press("Enter")
+        page.wait_for_function("(JSON.parse(localStorage.getItem('drawcad.symbols') || '[]')).some(s => s.name === 'Doua linii' && s.items.length === 2)")
+        page.click("#cmdIn")
+        typed("I")
+        assert page.evaluate("window.cotare.tool") == "symbol"
+        click(150, 60)
+        page.wait_for_function(f"window.cotare.annots.length === {n_before + 2}")
+        page.click("#cmdIn")
+        typed("L")
+        page.wait_for_selector(".symcard.cur")
+        page.screenshot(path=str(out / "simboluri.png"))
+        page.keyboard.press("Escape")
+        page.wait_for_function("document.getElementById('modal').hidden")
+        page.keyboard.press("Enter")
+        page.wait_for_function("window.cotare.tool === 'select'")
+        page.keyboard.press("Control+z")
+        page.wait_for_function(f"window.cotare.annots.length === {n_before}")
         # F1 opens the sheet wherever the focus is (? too, unless something is typed in a field)
         page.keyboard.press("F1")
         page.wait_for_selector("#ssGrid")

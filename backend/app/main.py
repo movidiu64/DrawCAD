@@ -6,6 +6,7 @@ import contextlib
 import json
 import logging
 import os
+import signal
 import re
 import shutil
 import subprocess
@@ -115,6 +116,119 @@ def _child_kw() -> dict:
 
         kw["creationflags"] = _sp.CREATE_NO_WINDOW  # no console window flashing
     return kw
+
+
+NO_JOB = 64  # exit code of `app.ingest --serve` that got no usable job (see ingest.serve)
+WARM_WORKER = _env("WARM_WORKER", "1").lower() not in ("0", "false", "no", "off")
+_CHILD_CWD = str(Path(__file__).resolve().parents[1])
+
+
+class _WarmWorker:
+    """One file-reading child (app.ingest --serve) started ahead of time, its imports and fonts ready,
+    waiting for a single job; when it is taken the next one starts. Every file still gets a fresh,
+    limited process: only the start-up time (seconds in the Windows app) moves out of the request."""
+
+    def __init__(self):
+        self.proc = None
+        self.starting = None
+        self.loop = None
+        self.broken = False  # a reader that could not read its job: from then on, cold starts only
+        self.used = 0
+
+    async def _spawn(self):
+        try:
+            self.loop = asyncio.get_running_loop()
+            self.proc = await asyncio.create_subprocess_exec(
+                *_child_cmd("app.ingest", "--serve"),
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                cwd=_CHILD_CWD, **_child_kw(),
+            )
+        except Exception:  # noqa: BLE001
+            self.proc = None
+
+    def _other_loop(self) -> bool:
+        """A process from another event loop (test clients run one per request) cannot be used here."""
+        if self.loop is asyncio.get_running_loop():
+            return False
+        p, self.proc, self.starting = self.proc, None, None
+        if p is not None:
+            with contextlib.suppress(Exception):
+                os.kill(p.pid, signal.SIGTERM)
+        return True
+
+    def refill(self):
+        self._other_loop()
+        if not WARM_WORKER or self.broken or self.proc is not None or (self.starting and not self.starting.done()):
+            return
+        self.starting = asyncio.get_running_loop().create_task(self._spawn())
+
+    async def take(self):
+        """The waiting process (a new one starts behind it), or None."""
+        if self._other_loop():
+            self.refill()
+            return None
+        if self.starting and not self.starting.done():
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(asyncio.shield(self.starting), 10)
+        p, self.proc = self.proc, None
+        self.refill()
+        return p if p is not None and p.returncode is None else None
+
+    async def drop(self, refill=True):
+        """The waiting process is ended (its fonts changed, or the server stops)."""
+        if self._other_loop():
+            if refill:
+                self.refill()
+            return
+        if self.starting and not self.starting.done():
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(asyncio.shield(self.starting), 10)
+        p, self.proc = self.proc, None
+        if p is not None and p.returncode is None:
+            with contextlib.suppress(Exception):
+                p.kill()
+                await p.wait()
+        if refill:
+            self.refill()
+
+
+_warm = _WarmWorker()
+
+
+async def _run_ingest(*args, timeout: float) -> bytes:
+    """app.ingest with these arguments in a limited child process (the warm one when it is ready): its
+    standard output. asyncio.TimeoutError when it runs too long (the process is killed)."""
+    args = [str(a) for a in args]
+    proc = await _warm.take() if WARM_WORKER and not _warm.broken else None
+    if proc is not None:
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate((json.dumps(args) + "\n").encode("utf-8")), timeout)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise
+        except (BrokenPipeError, ConnectionResetError):
+            out = b""
+            await proc.wait()
+        if proc.returncode != NO_JOB:
+            # its answer, whatever it is: a file that made the reader fail is not read a second time
+            _warm.used += 1
+            return out
+        # the reader never got the job (no standard input in this build): from now on, cold starts
+        _warm.broken = True
+        logging.getLogger("drawcad").warning("warm reader could not read its job; files are read in freshly started processes")
+    proc = await asyncio.create_subprocess_exec(
+        *_child_cmd("app.ingest", *args),
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        cwd=_CHILD_CWD, **_child_kw(),
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise
+    return out
 _ID_RE = re.compile(r"^[a-f0-9]{32}$")
 _OID_RE = re.compile(r"^\d{1,6}(\.\d{1,6}){0,8}$")  # id of an object on the page: "12" or "3.4.1"
 
@@ -454,16 +568,9 @@ async def _ingest(request: Request, upload: Path, name: str, dpi_v=None, units: 
     try:
         out_dir.mkdir()
         # an unknown file is first read in a separate process, limited in memory and time
-        proc = await asyncio.create_subprocess_exec(
-            *_child_cmd("app.ingest", upload, out_dir, dpi_v or "", units or ""),
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-            cwd=str(Path(__file__).resolve().parents[1]), **_child_kw(),
-        )
         try:
-            out, _ = await asyncio.wait_for(proc.communicate(), INGEST_TIMEOUT)
+            out = await _run_ingest(upload, out_dir, dpi_v or "", units or "", timeout=INGEST_TIMEOUT)
         except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
             return _err(f"Fișier respins: citirea a durat peste {INGEST_TIMEOUT:g} s")
         try:
             res = json.loads(out.decode("utf-8") or "{}")
@@ -474,7 +581,7 @@ async def _ingest(request: Request, upload: Path, name: str, dpi_v=None, units: 
             # lose its standard output)
             res = _read_json(out_dir / "result.json", {}) or {}
         if not res.get("ok"):
-            if not res and proc.returncode:
+            if not res:
                 return _err("Fișier respins: biblioteca de citire s-a oprit (fișier corupt sau construit special)")
             return _err(res.get("error") or "Fișier respins")
         doc_id = uuid.uuid4().hex
@@ -552,9 +659,35 @@ async def api_docs(request: Request):
                 item = {k: m.get(k) for k in ("id", "name", "kind", "updated", "pages")}
                 item["updated"] = _last_used(m)
                 item["expires"] = _expires(m)
+                item.update(_state_summary(d))
                 out.append(item)
     out.sort(key=lambda m: m.get("updated") or 0, reverse=True)
     return JSONResponse(out[:30])
+
+
+_SUMMARIES: dict = {}  # doc dir → (state.json mtime, summary)
+
+
+def _state_summary(d: Path) -> dict:
+    """For the start screen: how many annotations the document has, and its revision when it has
+    revision marks (read from its saved state, kept until the state changes)."""
+    f = d / "state.json"
+    try:
+        mt = f.stat().st_mtime
+    except OSError:
+        return {"annots": 0, "rev": None}
+    hit = _SUMMARIES.get(str(d))
+    if hit and hit[0] == mt:
+        return hit[1]
+    st = _read_json(f, {}) or {}
+    annots = st.get("annots") if isinstance(st.get("annots"), list) else []
+    settings = st.get("settings") if isinstance(st.get("settings"), dict) else {}
+    has_rev = any(isinstance(a, dict) and a.get("layer") == "rev" for a in annots)
+    out = {"annots": len(annots), "rev": str(settings.get("revNo") or 1)[:12] if has_rev else None}
+    if len(_SUMMARIES) > 2000:
+        _SUMMARIES.clear()
+    _SUMMARIES[str(d)] = (mt, out)
+    return out
 
 
 def _last_used(meta: dict) -> float:
@@ -641,16 +774,9 @@ async def api_image_add(request: Request):
         if not size:
             return _err("Fișier gol")
         out_dir.mkdir()
-        proc = await asyncio.create_subprocess_exec(
-            *_child_cmd("app.ingest", "--image", upload, out_dir),
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-            cwd=str(Path(__file__).resolve().parents[1]), **_child_kw(),
-        )
         try:
-            out, _ = await asyncio.wait_for(proc.communicate(), INGEST_TIMEOUT)
+            out = await _run_ingest("--image", upload, out_dir, timeout=INGEST_TIMEOUT)
         except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
             return _err("Imagine respinsă: citirea a durat prea mult")
         try:
             res = json.loads(out.decode("utf-8") or "{}")
@@ -696,9 +822,10 @@ async def api_compare(request: Request):
 
     doc_id = request.path_params["doc_id"]
     try:
-        body = await _json_body(request, 64 * 1024)
+        # the drawn annotations of both pages travel along (as for an export): a few hundred kB is normal
+        body = await _json_body(request, 8 * 1024 * 1024)
     except (OverflowError, ValueError):
-        return _err("Cerere invalidă")
+        return _err("Cerere invalidă sau prea mare", 413)
     if not isinstance(body, dict):
         return _err("Cerere invalidă")
     other = str(body.get("other", ""))
@@ -823,6 +950,65 @@ async def api_render(request: Request):
 
     png = await run_in_threadpool(work)
     return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=3600", "X-Scale": str(scale)})
+
+
+# thumbnails of recent documents (UI-D7a): the first page, at most this size in pixels (twice the card's
+# picture, for sharp screens), kept next to the document until the page itself changes
+THUMB_W, THUMB_H = 344, 240
+
+
+def _thumb_sig(d: Path, meta: dict) -> str:
+    """What the first page's picture depends on: the page and its order / rotation, hidden DXF layers and
+    colors, the file itself."""
+    import hashlib
+
+    dxf = meta.get("dxf") or {}
+    src = d / "original.pdf"
+    parts = [meta.get("layout"), dxf.get("hidden"), bool(dxf.get("colors")), (meta.get("pages") or [None])[0],
+             src.stat().st_mtime if src.is_file() else 0]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:24]
+
+
+async def api_thumb(request: Request):
+    """GET: a small PNG of the document's first page, as the start screen shows it (cached on disk)."""
+    doc_id = request.path_params["doc_id"]
+    try:
+        d = _doc_dir(doc_id)
+    except (ValueError, FileNotFoundError):
+        return _err("Document inexistent", 404)
+    meta = _read_json(d / "meta.json", {}) or {}
+    if not meta.get("pages"):
+        return _err("Document inexistent", 404)
+    sig = _thumb_sig(d, meta)
+    png_f, key_f = d / "thumb.png", d / "thumb.json"
+    headers = {"Cache-Control": "private, max-age=86400", "ETag": f'"{sig}"'}
+    if request.headers.get("if-none-match") == f'"{sig}"' and png_f.is_file():
+        return Response(status_code=304, headers=headers)
+    if png_f.is_file() and (_read_json(key_f, {}) or {}).get("sig") == sig:
+        return Response(png_f.read_bytes(), media_type="image/png", headers=headers)
+    p = meta["pages"][0]
+    scale = min(THUMB_W / max(p["w"], 1), THUMB_H / max(p["h"], 1))
+
+    def work():
+        # the plain file when nothing changes the page (no copy of every listed PDF in the memory cache)
+        dxf = meta.get("dxf") or {}
+        if _layout(doc_id) or _hidden_layers(doc_id) or dxf.get("colors"):
+            src = _original(doc_id)
+        else:
+            src = (d / "original.pdf").read_bytes()
+        return pdfcore.render_png(src, 0, scale)
+
+    try:
+        png = await run_in_threadpool(work)
+    except Exception:  # noqa: BLE001
+        logging.getLogger("drawcad").exception("thumbnail of %s", doc_id)
+        return _err("Miniatura nu poate fi făcută", 500)
+    with contextlib.suppress(OSError):
+        tmp = d / f"thumb.{uuid.uuid4().hex}.tmp"
+        tmp.write_bytes(png)
+        tmp.replace(png_f)
+        _write_json(key_f, {"sig": sig})
+    return Response(png, media_type="image/png", headers=headers)
 
 
 CLIP_MAX_PX = 24e6  # a detail area: a few times a 4K screen
@@ -1007,16 +1193,9 @@ async def api_pages(request: Request):
 async def _dxf_colors(d: Path) -> str | None:
     """The drawing plotted again in its own colors, in the limited child process (original-color.pdf).
     → an error message, or None."""
-    proc = await asyncio.create_subprocess_exec(
-        *_child_cmd("app.ingest", "--dxf-colors", d),
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-        cwd=str(Path(__file__).resolve().parents[1]), **_child_kw(),
-    )
     try:
-        out, _ = await asyncio.wait_for(proc.communicate(), INGEST_TIMEOUT)
+        out = await _run_ingest("--dxf-colors", d, timeout=INGEST_TIMEOUT)
     except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
         return "Desenul color a durat prea mult"
     finally:
         (d / "result.json").unlink(missing_ok=True)
@@ -1644,6 +1823,7 @@ async def api_fonts(request: Request):
         if not _FONT_NAME.match(name) or not f.is_file():
             return _err("Font inexistent", 404)
         f.unlink()
+        await _warm.drop()
         return JSONResponse({"fonts": _font_list()})
     name = request.headers.get("x-filename", "")
     with contextlib.suppress(UnicodeError):
@@ -1665,16 +1845,9 @@ async def api_fonts(request: Request):
         if not size:
             return _err("Fișier gol")
         out_dir.mkdir()
-        proc = await asyncio.create_subprocess_exec(
-            *_child_cmd("app.ingest", "--font", upload, out_dir),
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-            cwd=str(Path(__file__).resolve().parents[1]), **_child_kw(),
-        )
         try:
-            out, _ = await asyncio.wait_for(proc.communicate(), INGEST_TIMEOUT)
+            out = await _run_ingest("--font", upload, out_dir, timeout=INGEST_TIMEOUT)
         except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
             return _err("Font respins: citirea a durat prea mult")
         try:
             res = json.loads(out.decode("utf-8") or "{}")
@@ -1686,6 +1859,7 @@ async def api_fonts(request: Request):
             return _err(res.get("error") or "Font respins")
         FONTS_DIR.mkdir(parents=True, exist_ok=True)
         shutil.move(str(upload), FONTS_DIR / name)
+        await _warm.drop()  # the waiting reader set up the fonts without this one
         return JSONResponse({"fonts": _font_list(), "added": {"name": name, "family": res.get("family", ""), "kind": res.get("kind", "")}})
     finally:
         with contextlib.suppress(OSError):
@@ -1726,6 +1900,7 @@ routes = [
     Route("/api/doc/{doc_id}", api_doc, methods=["GET", "DELETE"]),
     Route("/api/doc/{doc_id}/state", api_state, methods=["PUT", "POST"]),  # POST for sendBeacon
     Route("/api/doc/{doc_id}/page/{n:int}/render", api_render),
+    Route("/api/doc/{doc_id}/thumb", api_thumb),
     Route("/api/doc/{doc_id}/page/{n:int}/preview", api_preview, methods=["POST"]),
     Route("/api/doc/{doc_id}/page/{n:int}/snap", api_snap),
     Route("/api/doc/{doc_id}/page/{n:int}/snapscan", api_snap_scan),
@@ -1763,10 +1938,16 @@ async def lifespan(_app):
             await asyncio.sleep(6 * 3600)
 
     task = asyncio.create_task(periodic())
+    if MODE == "personal" and not AUTH_PASSWORD and not ALLOWED_HOSTS:
+        logging.getLogger("drawcad").warning(
+            "personal mode without DRAWCAD_PASSWORD and without DRAWCAD_ALLOWED_HOSTS: a web page could reach "
+            "the documents through DNS rebinding; set DRAWCAD_ALLOWED_HOSTS to the names you open the app by")
+    _warm.refill()  # the first file opens without waiting for a reader to start
     try:
         yield
     finally:
         task.cancel()
+        await _warm.drop(refill=False)
 
 
 # ------------------------------------------------------------------ HTTP security
@@ -1817,9 +1998,10 @@ class SecurityMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         hdr = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
-        if ALLOWED_HOSTS:
+        if ALLOWED_HOSTS and scope.get("path") != "/api/health":
             # protects the local server from "DNS rebinding": a foreign site whose name points to
-            # 127.0.0.1 would pass the origin check, but not the host name check
+            # 127.0.0.1 would pass the origin check, but not the host name check. The health check
+            # (no data; the container's own check calls it as 127.0.0.1) is answered for any name
             hname = hdr.get("host", "").rsplit(":", 1)[0].strip("[]").lower()
             if hname not in ALLOWED_HOSTS:
                 resp = Response("Gazdă nepermisă", status_code=421)
@@ -1864,6 +2046,10 @@ class SecurityMiddleware:
                 headers = list(message.get("headers", []))
                 have = {k.lower() for k, _ in headers}
                 headers += [(k, v) for k, v in SECURITY_HEADERS if k not in have]
+                if b"cache-control" not in have and not scope.get("path", "").startswith("/api/"):
+                    # the interface (ES modules, no build step, no versioned names): checked again at
+                    # each load, so after an upgrade old and new modules are never mixed (ETag: 304)
+                    headers.append((b"cache-control", b"no-cache"))
                 if new_cookie and b"set-cookie" not in have:
                     secure = scope.get("scheme") == "https" or hdr.get("x-forwarded-proto") == "https"
                     c = f"{WS_COOKIE}={new_cookie}; Path=/; HttpOnly; SameSite=Strict"

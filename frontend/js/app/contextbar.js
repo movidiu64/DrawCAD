@@ -8,6 +8,11 @@ import { PRESETS as LINE_PRESETS } from "../shapes.js";
 import { tr } from "../i18n.js";
 import { esc, $, GRIP_LIMIT, gripKey } from "./util.js";
 
+// the tools whose new dimensions take the default tolerance, and the defaults offered
+const TOL_DEF_TOOLS = new Set(["dimLin", "dimAli", "dimDia", "dimDiaC", "dimRad", "dimCont", "dimBase"]);
+const TOL_PM = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5];
+const TOL_FITS = ["H7", "H8", "H11", "h6", "h7", "h9", "g6", "k6", "p6"];
+
 export class ContextBar {
   // ------------------------------------------------------------ context bar (UI-D2, UI-D10)
   /**
@@ -49,10 +54,21 @@ export class ContextBar {
         const ds = this.drawStyle;
         const cur = LINE_PRESETS.find((p) => p.ltype === ds.ltype && Math.abs(p.w - ds.w) < 1e-6);
         defs = `<label class="cdef">Linie<select id="ctxLine" title="Tipul și grosimea liniilor noi (ISO 128-24)">${cur ? "" : `<option selected>${esc(tr("Personalizată"))}</option>`}${LINE_PRESETS.map((p) => `<option value="${p.id}" ${cur && cur.id === p.id ? "selected" : ""}>${esc(tr(p.name))} · ${fmtNum(p.w, this.settings.sep || ",", 2)}</option>`).join("")}</select></label>`;
+      } else if (t.id === "symbol") {
+        // INSERT: the chosen symbol (opens the library), its rotation and scale
+        const sym = this.currentSymbol();
+        const rots = [0, 90, 180, 270];
+        const rot = Number(this.symRot) || 0;
+        const k = this.symScale > 0 ? this.symScale : 1;
+        const ks = [0.5, 1, 1.5, 2];
+        defs = `<button class="ca" data-ctx="symlib" title="${esc(tr("Biblioteca de simboluri (L)"))}">${esc(sym ? sym.name : tr("Alege simbolul"))} ▾</button>`
+          + `<label class="cdef">${esc(tr("Rotație"))}<select id="ctxSymRot" class="num" title="${esc(tr("Unghiul simbolului, în sens trigonometric (R pentru alt unghi)"))}">${rots.includes(rot) ? "" : `<option selected>${fmtNum(rot, ",", 1)}°</option>`}${rots.map((v) => `<option value="${v}" ${v === rot ? "selected" : ""}>${v}°</option>`).join("")}</select></label>`
+          + `<label class="cdef">${esc(tr("Scară"))}<select id="ctxSymScale" class="num" title="${esc(tr("Mărimea simbolului față de cea salvată (S pentru altă valoare)"))}">${ks.includes(k) ? "" : `<option selected>× ${fmtNum(k, ",", 2)}</option>`}${ks.map((v) => `<option value="${v}" ${v === k ? "selected" : ""}>× ${fmtNum(v, ",", 1)}</option>`).join("")}</select></label>`;
       } else if (FAMILY_OF[t.id] === "dims" || FAMILY_OF[t.id] === "tol" || FAMILY_OF[t.id] === "notes") {
         const h = this.settings.textH || 3.5;
         const hs = [2.5, 3.5, 5, 7];
         defs = `<label class="cdef">Text<select id="ctxTextH" class="num" title="Înălțimea textului pe desen, pentru tot documentul">${hs.includes(h) ? "" : `<option selected>${fmtNum(h, ",", 2)} mm</option>`}${hs.map((v) => `<option value="${v}" ${v === h ? "selected" : ""}>${fmtNum(v, ",", 1)} mm</option>`).join("")}</select></label>`;
+        if (TOL_DEF_TOOLS.has(t.id)) defs += this.tolDefHtml();
       }
       html = `${ico(t.icon)}<b>${esc(tr(t.label))}</b><span class="ch" id="ctxHint" title="${esc(this.hintText || "")}">${esc(this.hintText || "")}</span>${defs ? `<span class="vs"></span>${defs}` : ""}`;
     }
@@ -84,8 +100,36 @@ export class ContextBar {
       if (p) this.setDrawStyle({ ltype: p.ltype, w: p.w });
       this.panel.render();
     });
+    const sr = box.querySelector("#ctxSymRot");
+    if (sr) sr.addEventListener("change", () => {
+      this.symRot = parseFloat(sr.value) || 0;
+      this.updateCmdPrompt();
+      this.renderCtx();
+    });
+    const sk = box.querySelector("#ctxSymScale");
+    if (sk) sk.addEventListener("change", () => {
+      this.symScale = parseFloat(sk.value) || 1;
+      this.updateCmdPrompt();
+      this.renderCtx();
+    });
     const th = box.querySelector("#ctxTextH");
     if (th) th.addEventListener("change", () => this.setSettings({ textH: parseFloat(th.value) }));
+    const td = box.querySelector("#ctxTol");
+    if (td) td.addEventListener("change", () => {
+      const [mode, v] = td.value.split(":");
+      this.setSettings({ tolDef: mode === "pm" ? { mode, pm: parseFloat(v) } : mode === "iso" ? { mode, fit: v } : { mode: "none" } });
+    });
+  }
+
+  /** The tolerance new dimensions get (UI-D2): none, ± a value or an ISO 286 fit, for the whole document. */
+  tolDefHtml() {
+    const sep = this.settings.sep || ",";
+    const t = this.settings.tolDef || { mode: "none" };
+    const cur = t.mode === "pm" ? `pm:${t.pm}` : t.mode === "iso" ? `iso:${t.fit}` : "none";
+    const opts = [["none", tr("Fără")], ...TOL_PM.map((v) => [`pm:${v}`, `±${fmtNum(v, sep, 2)}`]), ...TOL_FITS.map((f) => [`iso:${f}`, f])];
+    const known = opts.some(([v]) => v === cur);
+    const extra = known ? "" : `<option value="${esc(cur)}" selected>${esc(t.mode === "pm" ? `±${fmtNum(t.pm, sep, 3)}` : t.fit || "")}</option>`;
+    return `<label class="cdef">Toleranță<select id="ctxTol" class="num" title="Toleranța cotelor noi, pentru tot documentul (fără: se aplică toleranța generală)">${extra}${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   }
 
   ctxAction(k) {
@@ -93,6 +137,7 @@ export class ContextBar {
     if (k === "move" || k === "copy") this.moveCmd(k === "move" ? "moveSel" : "copySel");
     else if (k === "zoom") this.zoomSelection();
     else if (k === "del") this.deleteSelected();
+    else if (k === "symlib") this.openSymbolLibrary();
     else if ((k === "dco" || k === "dba") && one && one.type === "dim") {
       const d = one;
       this.setTool(k === "dco" ? "dimCont" : "dimBase");

@@ -9,7 +9,8 @@ import { drawPrims, COLORS } from "./view.js";
 import { TOOL_BY_ID, DRAW_TOOLS } from "./tools.js";
 import { commandList, keyConfig } from "./commands.js";
 import { tr } from "./i18n.js";
-import { pagesDialog as dlgPages, toast, compareDialog, generalKeysHtml } from "./dialogs.js";
+import { pagesDialog as dlgPages, toast, compareDialog, generalKeysHtml, saveBlob } from "./dialogs.js";
+import { tableCsv, csvName } from "./csv.js";
 
 const ORIG_EDIT = new Set(["white", "redact", "ink"]); // changes to the original, no layer
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -199,6 +200,7 @@ export class Panel {
         <button data-g="layer" data-v="rev" class="${allRev ? "on" : ""}">Revizie</button></div></div>` : ""}
       <div class="sec"><div class="btns">
         <button class="ghost" data-g="copy">Copiază</button><button class="ghost" data-g="dup">Duplică</button>
+        <button class="ghost" data-g="sym" title="Salvează selecția în biblioteca de simboluri (B / BLOCK)">Ca simbol…</button>
         <button class="danger" data-g="del">Șterge ${list.length}</button></div>
       <div class="note">Trage de oricare dintre ele pentru a muta grupul · săgețile mută cu 0,5 mm (Shift: 5 mm) · Shift+click adaugă sau scoate din selecție · Esc renunță.</div></div>`;
   }
@@ -225,6 +227,9 @@ export class Panel {
           break;
         case "copy":
           app.copySelected();
+          break;
+        case "sym":
+          app.runCommand("symSave");
           break;
         case "dup":
           if (app.copySelected(true)) app.paste(true);
@@ -541,20 +546,21 @@ export class Panel {
   }
 
   html_note(a) {
-    const tpl = [
-      "Muchiile nespecificate se teșesc 0,5×45°",
-      "Razele nespecificate R0,5",
-      `Toleranțe generale ${gtolLabel(this.app.settings) || "ISO 2768-mK"}`,
-      "Toate dimensiunile în mm",
-      "Călire + revenire 48–52 HRC",
-      "Fără bavuri și muchii tăietoare",
-    ];
+    // the lines go onto the drawing: in its language and with its decimal separator
+    const S = this.app.settings;
+    const n = (v) => (S.sep === "." ? v : v.replace(".", ","));
+    const g = gtolLabel(S) || "ISO 2768-mK";
+    const tpl = S.dlang === "en"
+      ? [`Break all sharp edges ${n("0.5")}×45°`, `Unspecified radii R${n("0.5")}`, `General tolerances ${g}`, "All dimensions in mm",
+        "Hardened and tempered 48–52 HRC", "Free of burrs and sharp edges"]
+      : [`Muchiile nespecificate se teșesc ${n("0.5")}×45°`, `Razele nespecificate R${n("0.5")}`, `Toleranțe generale ${g}`, "Toate dimensiunile în mm",
+        "Călire + revenire 48–52 HRC", "Fără bavuri și muchii tăietoare"];
     return `<div class="sec"><div class="h">Conținut</div>
       <div class="field"><label for="nTit">Titlu (opțional)</label><input type="text" id="nTit" data-f="title" value="${esc(a.title || "")}" placeholder="NOTE"></div>
       <div class="field"><label for="nTxt">Note — un rând pe linie</label><textarea id="nTxt" data-f="text" rows="7" spellcheck="false">${esc(a.text || "")}</textarea></div>
       ${this.symRow("#nTxt")}
       <div class="lbl">Adaugă rapid</div>
-      <div class="opts">${tpl.map((t) => `<button data-act="ntpl" data-v="${esc(t)}">${esc(t)}</button>`).join("")}</div></div>
+      <div class="opts" translate="no">${tpl.map((t) => `<button data-act="ntpl" data-v="${esc(t)}">${esc(t)}</button>`).join("")}</div></div>
       <div class="sec"><div class="h">Aspect</div>
       <div class="seg"><button data-act="nnum" class="${a.numbered ? "on" : ""}">Numerotate</button><button data-act="nframe" class="${a.frame ? "on" : ""}">Cu chenar</button></div>
       <div class="field"><span class="lbl">Înălțime text (mm)</span><div class="seg">
@@ -574,7 +580,7 @@ export class Panel {
       </div>`).join("");
     return `<div class="sec"><div class="h">Rânduri</div>
       <div class="rtlist">${cells || `<span class="sub">Niciun rând.</span>`}</div>
-      <div class="btns"><button class="ghost" data-act="rtadd">+ Rând nou</button><button class="ghost" data-act="rtsync">Din cotele tăiate</button></div>
+      <div class="btns"><button class="ghost" data-act="rtadd">+ Rând nou</button><button class="ghost" data-act="rtsync">Din cotele tăiate</button><button class="ghost" data-act="csv" title="Tabelul ca fișier CSV, pentru Excel sau ERP">Descarcă CSV</button></div>
       <div class="sub">„Din cotele tăiate” adaugă câte un rând pentru fiecare număr de revizie folosit la unealta Taie cota și încă absent din tabel.</div></div>
       <div class="sec"><div class="h">Așezare</div><div class="seg">
         <button data-act="rthead" data-v="bottom" class="${a.headerBottom !== false ? "on" : ""}">Antet jos (peste cartuș)</button>
@@ -596,7 +602,7 @@ export class Panel {
       </div>`).join("");
     return `<div class="sec"><div class="h">Componente</div>
       <div class="rtlist">${cells || `<span class="sub">Niciun rând.</span>`}</div>
-      <div class="btns"><button class="ghost" data-act="bmadd">+ Rând nou</button><button class="ghost" data-act="bmsync">Din repere</button></div>
+      <div class="btns"><button class="ghost" data-act="bmadd">+ Rând nou</button><button class="ghost" data-act="bmsync">Din repere</button><button class="ghost" data-act="csv" title="Tabelul ca fișier CSV, pentru Excel sau ERP">Descarcă CSV</button></div>
       <div class="sub">„Din repere” adaugă câte un rând pentru fiecare număr de reper de pe desen încă absent din listă.</div></div>
       <div class="sec"><div class="h">Așezare</div><div class="seg">
         <button data-act="rthead" data-v="bottom" class="${a.headerBottom !== false ? "on" : ""}">Antet jos (peste cartuș)</button>
@@ -626,7 +632,7 @@ export class Panel {
       </div>`).join("");
     return `<div class="sec"><div class="h">Găuri</div>
       <div class="rtlist">${cells || `<span class="sub">Niciun rând.</span>`}</div>
-      <div class="btns"><button class="ghost" data-act="hlsync">Actualizează din cote</button></div>
+      <div class="btns"><button class="ghost" data-act="hlsync">Actualizează din cote</button><button class="ghost" data-act="csv" title="Tabelul ca fișier CSV, pentru Excel sau ERP">Descarcă CSV</button></div>
       <div class="sub">X și Y vin din cotele ordonate (DOR) cu aceeași bază, cu valorile corectate acolo; Ø din cel mai mic cerc al găurii. Găurile cu același diametru primesc aceeași literă. „Actualizează din cote” refă tabelul după ce ai schimbat cotele; diametrele scrise de mână rămân.</div></div>
       <div class="sec"><div class="h">Așezare</div>
       <div class="field"><span class="lbl">Etichete la găuri</span><div class="seg">
@@ -1151,6 +1157,12 @@ export class Panel {
       case "layer":
         upd((a) => { a.layer = v; });
         break;
+      case "csv": {
+        const a = app.selected();
+        if (a && (a.rows || []).length) saveBlob(new Blob([tableCsv(a, app.settings)], { type: "text/csv;charset=utf-8" }), csvName(app.doc && app.doc.name, a, app.settings.dlang));
+        else toast("Tabelul nu are rânduri.");
+        break;
+      }
       case "gtolwrite": {
         const g = gtolFor(this.app.selected(), this.app.builtOf(this.app.selected()), this.app.settings);
         if (g) upd((a) => { a.tol = g.unit === "min" ? { mode: "pm", pm: g.pm / 60, dms: true } : { mode: "pm", pm: g.pm }; });

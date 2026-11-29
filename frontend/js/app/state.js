@@ -7,29 +7,124 @@ import { build, derive, hit, fmtNum, onBoxEdge } from "../annots.js";
 import * as dlg from "../dialogs.js";
 import { today, $, hashStr } from "./util.js";
 
+const UNSAVED_KEY = "drawcad.unsaved";
+
 export class StateHistory {
   // ------------------------------------------------------------ state and history
   stateJson() {
     return { v: 1, settings: this.settings, annots: this.annots };
   }
 
+  /**
+   * Saves the open document now when it has a change the server has not confirmed: one waiting for
+   * its timer, or one whose save failed. Before another document replaces it, so nothing is lost.
+   */
   async flushSave() {
-    if (!this.doc || !this.saveTimer) return;
+    if (!this.doc || !(this.saveTimer || (this.unsaved && this.unsaved.has(this.doc.id)))) return;
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
+    if (!(await this.saveNow(this.doc.id, this.stateJson()))) dlg.toast("Salvare eșuată: modificările se păstrează aici și se trimit din nou automat.", 6000);
+  }
+
+  /**
+   * Sends one document's state; until the server confirms it, the state is kept here (`unsaved`) and
+   * sent again every 5 s — also after switching to another document. Resolves to true when saved.
+   */
+  async saveNow(id, json) {
+    this.unsaved = this.unsaved || new Map();
+    this.unsaved.set(id, json);
+    this.keepUnsaved();
+    const cur = () => this.doc && this.doc.id === id;
+    if (cur()) this.setSaveState("saving");
     try {
-      await api.saveState(this.doc.id, this.stateJson());
+      await api.saveState(id, json);
+      if (this.unsaved.get(id) === json) this.unsaved.delete(id);
+      this.keepUnsaved();
+      if (cur() && !this.saveTimer && !this.unsaved.has(id)) this.setSaveState("saved");
+      return true;
     } catch (e) {
-      dlg.toast(`Salvare eșuată: ${e.message}`);
+      if (e.status === 404) {
+        // the document is gone (deleted, expired): there is nowhere to save it
+        this.unsaved.delete(id);
+        this.keepUnsaved();
+        return false;
+      }
+      if (cur()) this.setSaveState("error", e.message);
+      clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => this.retrySaves(), 5000);
+      return false;
     }
   }
 
+  /** The states not confirmed yet, also in this browser's storage: a closed tab or a crash keeps them
+   *  until the next start (restoreUnsaved). */
+  keepUnsaved() {
+    try {
+      if (this.unsaved && this.unsaved.size) {
+        const now = Date.now();
+        const out = {};
+        for (const [id, state] of this.unsaved) out[id] = { state, t: now };
+        localStorage.setItem(UNSAVED_KEY, JSON.stringify(out));
+      } else localStorage.removeItem(UNSAVED_KEY);
+    } catch (_) { /* storage full or unavailable: kept in memory only */ }
+  }
+
+  /**
+   * At start: states a previous session could not save are sent again (and shown with their document),
+   * unless the server has a newer state of that document (saved since from another browser).
+   */
+  async restoreUnsaved() {
+    this.unsaved = new Map();
+    let v = {};
+    try {
+      v = JSON.parse(localStorage.getItem(UNSAVED_KEY) || "{}") || {};
+    } catch (_) { /* nothing kept */ }
+    for (const [id, e] of Object.entries(v)) {
+      if (!/^[a-f0-9]{32}$/.test(id) || !e || !e.state || !Array.isArray(e.state.annots)) continue;
+      try {
+        const r = await fetch(`api/doc/${id}`);
+        if (!r.ok) continue; // gone
+        const meta = await r.json();
+        if ((Number(meta.updated) || 0) * 1000 > (Number(e.t) || 0)) continue; // newer on the server
+      } catch (_) { /* server unreachable: kept, sent when it answers */ }
+      this.unsaved.set(id, e.state);
+    }
+    this.keepUnsaved();
+    if (this.unsaved.size) setTimeout(() => this.retrySaves(), 1000);
+  }
+
+  /** Something the server has not confirmed (asked before the page closes). */
+  hasUnsaved() {
+    if (this.unsaved && this.unsaved.size) return true;
+    // a waiting save too large for the page-close beacon (64 kB)
+    return !!(this.saveTimer && this.doc && JSON.stringify(this.stateJson()).length > 60000);
+  }
+
+  /** Every state not yet confirmed, sent again (the open document's as it is now). */
+  retrySaves() {
+    for (const [id, json] of [...(this.unsaved || new Map())]) {
+      if (this.doc && this.doc.id === id) {
+        if (this.saveTimer) continue; // its own timer sends the newest state
+        this.saveNow(id, this.stateJson());
+      } else this.saveNow(id, json);
+    }
+  }
+
+  /** The state of a document that the server has not confirmed yet (newer than the server's), or null. */
+  unsavedState(id) {
+    return (this.unsaved && this.unsaved.get(id)) || null;
+  }
+
   flushSaveBeacon() {
-    if (!this.doc || !this.saveTimer) return;
+    // the page is going away: every state not confirmed goes as a beacon, the open document's as it is now
+    const out = new Map(this.unsaved || []);
+    if (this.doc && (this.saveTimer || out.has(this.doc.id))) out.set(this.doc.id, this.stateJson());
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
-    const blob = new Blob([JSON.stringify(this.stateJson())], { type: "application/json" });
-    navigator.sendBeacon(`api/doc/${this.doc.id}/state`, blob);
+    for (const [id, json] of out) {
+      const blob = new Blob([JSON.stringify(json)], { type: "application/json" });
+      navigator.sendBeacon(`api/doc/${id}/state`, blob);
+    }
   }
 
   markExported() {
@@ -48,6 +143,7 @@ export class StateHistory {
   }
 
   doClose() {
+    const id = this.doc && this.doc.id;
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
     this.doc = null;
@@ -74,6 +170,8 @@ export class StateHistory {
     this.panel.render();
     this.updateButtons();
     this.refreshRecent();
+    // other documents open as tabs: the neighbouring one is shown
+    if (id) this.afterClose(id);
   }
 
   scheduleSave() {
@@ -83,15 +181,8 @@ export class StateHistory {
     this.setSaveState("pending");
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      this.setSaveState("saving");
-      api.saveState(id, this.stateJson()).then(() => {
-        if (!this.saveTimer) this.setSaveState("saved");
-      }).catch((e) => {
-        // no network / server down: retried automatically, nothing is lost in the browser
-        this.setSaveState("error", e.message);
-        clearTimeout(this.retryTimer);
-        this.retryTimer = setTimeout(() => this.doc && this.doc.id === id && this.scheduleSave(), 5000);
-      });
+      // no network / server down: kept and sent again automatically, nothing is lost in the browser
+      if (this.doc && this.doc.id === id) this.saveNow(id, this.stateJson());
     }, 700);
   }
 

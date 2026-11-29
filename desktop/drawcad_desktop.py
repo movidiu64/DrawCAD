@@ -142,6 +142,14 @@ def choose_port(requested: int | None):
     h = health(port)
     if h and h.get("desktop"):
         return port, True
+    # the fixed port is taken by another program: the next ones in a fixed order, so the address (and
+    # with it what the interface keeps in the browser: libraries, keys, tabs) is the same on each start
+    for p in range(port + 1, port + 10):
+        if port_free(p):
+            return p, False
+        h = health(p)
+        if h and h.get("desktop"):
+            return p, True
     return free_port(), False
 
 
@@ -173,15 +181,19 @@ class Bridge:
         # levels, "maximum recursion depth"), which froze startup and every page load
         self._window = None
 
-    def save_file(self, name, b64):
+    def save_file(self, name, b64, lang="ro"):
         import webview
 
         ext = os.path.splitext(name)[1].lower()
+        # the file types in the interface's language
+        en = lang == "en"
         types = {
-            ".pdf": ("Document PDF (*.pdf)",),
-            ".dxf": ("Desen DXF (*.dxf)",),
-            ".zip": ("Arhivă ZIP (*.zip)",),
-        }.get(ext, ("Toate fișierele (*.*)",))
+            ".pdf": ("PDF document (*.pdf)",) if en else ("Document PDF (*.pdf)",),
+            ".dxf": ("DXF drawing (*.dxf)",) if en else ("Desen DXF (*.dxf)",),
+            ".zip": ("ZIP archive (*.zip)",) if en else ("Arhivă ZIP (*.zip)",),
+            ".csv": ("CSV table (*.csv)",) if en else ("Tabel CSV (*.csv)",),
+            ".json": ("DrawCAD symbols (*.json)",) if en else ("Simboluri DrawCAD (*.json)",),
+        }.get(ext, ("All files (*.*)",) if en else ("Toate fișierele (*.*)",))
         kind = getattr(getattr(webview, "FileDialog", None), "SAVE", None)
         if kind is None:
             kind = webview.SAVE_DIALOG
@@ -322,7 +334,16 @@ def selftest(report: str | None) -> int:
         img = pdfium.PdfDocument(pdf)[0].render(scale=200 / 72).to_pil().convert("L")
         b = io.BytesIO()
         img.save(b, format="PNG", dpi=(200, 200))
+        t0 = time.time()
         smeta = call("POST", "/api/open", b.getvalue(), {"X-Filename": "scan.png"})
+        try:
+            from app import main as appmain
+
+            # the reader started ahead (informative: without it files still open, only slower)
+            st["warm_reader"] = {"on": appmain.WARM_WORKER and not appmain._warm.broken, "used": appmain._warm.used,
+                                 "open_s": round(time.time() - t0, 2)}
+        except Exception as e:  # noqa: BLE001
+            st["warm_reader"] = f"unknown: {e}"
         data, h = call("POST", f"/api/doc/{smeta['id']}/export", {"format": "dxf", "filename": "s"}, raw=True)
         stats = json.loads(h.get("X-Dxf-Stats") or "{}").get("0", {})
         st["scan_dxf"] = {"ok": bool(stats.get("scan")) and stats.get("cercuri", 0) >= 1, "stats": stats}

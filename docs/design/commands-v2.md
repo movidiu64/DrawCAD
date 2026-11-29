@@ -319,6 +319,8 @@ Ovidiu's confirmation (behaviour in his AutoCAD, or a product choice) before it 
 | CMD-D14 | Hot-grip modes, grip input, grips on several objects, several hot grips, grip menus | done (v1.1) | 6 |
 | CMD-D15 | F2 history window with prompts and messages | done (v1.1) | 2 |
 | CMD-D16 | Additional and relative polar angles, PolarSnap | done (v1.1) | 6 |
+| CMD-D17 | OFFSET, TRIM, EXTEND on drawn shapes (Quick mode, fence) | done (v1.5) | — |
+| CMD-D18 | BLOCK / INSERT: own symbol library | done (v1.5) | — |
 
 ### CMD-D1 — Point syntax parser
 
@@ -392,7 +394,7 @@ Ovidiu's confirmation (behaviour in his AutoCAD, or a product choice) before it 
 - At a point prompt, `END`, `MID`, `CEN`, `QUA`, `INT`, `APP`, `EXT`, `PER`, `TAN`, `NEA`, `PAR`, `NOD`,
   `GCE`, `INS` and `NON` limit the next pick to that mode (or to none), then the running modes return.
   Long names (`ENDPOINT` …) and the `_` prefix are accepted.
-- `FROM` (base point, then an `@` offset) and `M2P` / `MTP` (midpoint of two picks): *planned*, same
+- `FROM` (base point, then an `@` offset) and `M2P` / `MTP` (midpoint of two picks): done on `v1.1` (CMD-D6), same
   phase if time allows.
 - **Node tests:** `parseOverride("mid")` → `m`; `Snapper.snap` with the override's single mode returns
   only that kind on a fixture with an end and a middle under the cursor; `NON` returns the raw point;
@@ -416,9 +418,9 @@ Ovidiu's confirmation (behaviour in his AutoCAD, or a product choice) before it 
 
 - **Node (decided):** the annotation points (`a`) become a mode `node` ("Nod") in `MODES`, on by
   default, switchable in the snap menu.
-- **Geometric center (planned):** the backend adds the centroid of closed paths (rectangles,
+- **Geometric center (done on `v1.1`):** the backend adds the centroid of closed paths (rectangles,
   outlines) as kind `g`.
-- **Insertion (planned):** the backend adds PDF text-run origins as kind `i` (useful to place a
+- **Insertion (done on `v1.1`):** the backend adds PDF text-run origins as kind `i` (useful to place a
   struck value on the old one).
 - **Scans (check):** use the vectorizer's lines and arcs as snap geometry for image pages, computed
   once per page in the background, with its accuracy limits shown in the snap menu.
@@ -463,7 +465,7 @@ Ovidiu's confirmation (behaviour in his AutoCAD, or a product choice) before it 
   shows a list instead (SELECTIONCYCLING); Tab was chosen because it already cycles snaps here.
   e2e step 28.
 
-### CMD-D13 — MOVE / COPY with a base point (planned)
+### CMD-D13 — MOVE / COPY with a base point (done on `v1.1`)
 
 - `M` / `MOVE` and `CO` / `COPY` on the selection: base point, then second point or a CMD-D1
   displacement; COPY repeats until Enter. Uses `moveAnnot` (`annots.js`) as today.
@@ -501,7 +503,7 @@ Ovidiu's confirmation (behaviour in his AutoCAD, or a product choice) before it 
   `tools/e2e_smoke.py` step 26 (Space → Move with `@0,-10`; Enter twice → Rotate 90) and step 27
   (two lines selected, Shift+click on a grip of each, `@5,0` stretches both).
 
-### CMD-D15 — F2 history window (planned)
+### CMD-D15 — F2 history window (done on `v1.1`)
 
 - F2 opens a panel with the commands, prompts, options chosen and messages of the session (the toasts
   that belong to commands), newest at the bottom.
@@ -518,6 +520,50 @@ Ovidiu's confirmation (behaviour in his AutoCAD, or a product choice) before it 
   ends and the last one goes to the command. The path stays on screen while tracking.
 - **Tests:** `tests/osnap.test.js` (tracking along 45° only with the option), `tests/pointin.test.js`
   (`TK`, `'TRACKING`), e2e step 29 (`TK 50,100 @20,0 @3,15 Enter @10,0` draws 70,115 → 80,115).
+
+### CMD-D17 — OFFSET, TRIM, EXTEND (done on `v1.5`)
+
+- **`O` / OFFSET:** asks the distance first (real mm, as typed lengths; `T` = Through; an empty Enter
+  keeps the last one, remembered for the session), then repeats: pick a line, polyline, rectangle,
+  circle or arc, then a point on the side of the copy. Polylines and rectangles keep sharp corners
+  (AutoCAD's default gap type). A distance too large for the outline (a segment would turn around, a
+  radius ≤ 0) is refused. The copy takes the source's style and goes right after it in the list.
+- **`TR` / TRIM** and **`EX` / EXTEND** work as AutoCAD's Quick mode: no cutting-edge selection,
+  every other drawn shape on the page and the drawing's own vector geometry (PDF lines, arcs and
+  circles, or the vectorized scan) are edges. TRIM removes the picked part up to the nearest cuts; a
+  shape that nothing crosses is erased whole; a circle becomes an arc, a rectangle or closed polyline an
+  open polyline. EXTEND moves the end nearer to the pick (along the path) to the nearest boundary:
+  lines, the end segments of open polylines, arcs along their circle. **Shift + click** swaps the two.
+- **Fence:** a click beside the objects starts a line, a second click ends it; every drawn shape it
+  crosses is trimmed at each crossing (EXTEND: the end nearer the crossing goes), in one undo step —
+  AutoCAD's drag across objects, as two clicks.
+- Objects are picked at the cursor without snap; OFFSET's side point snaps. The part that would go
+  (TRIM, red dashed) or be added (EXTEND) is previewed under the cursor. `U` undoes the last change
+  inside the command; Enter, right click or Esc ends.
+- Edges are looked up only around the shape for TRIM (the drawing's grid), and the result is kept
+  while the cursor stays on the same shape, so a page with 60 000 drawing lines stays fluid.
+- Not yet: the Edge (extend to the apparent intersection) option, OFFSET
+  Erase / Layer options, trimming hatches, dimensions or the PDF itself.
+- **Code:** geometry in `js/modify.js` (pure, `tests/modify.test.js`), the commands in
+  `js/app/modify.js` (tool kind `"pick"`); e2e step 18b.
+
+### CMD-D18 — BLOCK / INSERT: own symbols (done on `v1.5`)
+
+- **`B` / BLOCK:** on the selection (or after Select objects): a base point, then the name (free text:
+  Space types a space at such prompts). The items are stored relative to the base point, without ids,
+  pages or server images (images go in as data, ≤ 300 kB each); a symbol with the same name is
+  replaced, as a redefined block. Types that belong to their drawing are left out (removal, cover,
+  struck value, comment, origin, watermark, hole table).
+- **`I` / INSERT:** places the chosen symbol at each click (with snap, the preview follows the cursor)
+  until Enter / Esc; `L` opens the library, `R` sets the rotation (any angle when every item can
+  turn freely, else the nearest quarter turn, as grips), `S` the scale; both are also in the context
+  bar. The placed annotations are independent (exploded, in
+  AutoCAD terms) and selected after placing, so grips rotate or scale them.
+- Library in `localStorage` (`drawcad.symbols`), as the title blocks; files `.drawcad-sym.json` (one
+  symbol or `{ kind: "drawcad-symbols", symbols }`), cleaned on import (known types only, image data
+  only as PNG / JPEG / WebP data URLs, 2 MB per file).
+- **Code:** `js/blocks.js` (pure, `tests/blocks.test.js`), `js/app/blocks.js`, `symbolDialog` in
+  `dialogs.js`; e2e (B, I, L after the rectangle step).
 
 ## Phases
 
@@ -555,6 +601,8 @@ After phases 1–5 the same weights give about **≈ 65 %** (estimate).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-26 | minor | BLOCK / INSERT, own symbol library (CMD-D18) on `v1.5` |
+| 2026-11-26 | minor | OFFSET, TRIM, EXTEND on drawn shapes (CMD-D17) on `v1.5` |
 | 2026-11-24 | minor | Grip menu (modes, add / remove vertex) on `v1.1`; grips 85 %; ≈ 81 % (estimate) |
 | 2026-11-24 | minor | Dynamic input on hot grips on `v1.1`; dynamic input 72 %, grips 78 %; ≈ 80 % (estimate) |
 | 2026-11-24 | minor | `TK` and tracking along polar angles on `v1.1`; point entry 82 %, tracking 86 %; ≈ 79 % (estimate) |

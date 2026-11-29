@@ -145,6 +145,8 @@ export class Keyboard {
         mark();
         return;
       }
+      // a free-text answer (a name, a dimension text) keeps its spaces; elsewhere Space = Enter, as in AutoCAD
+      if (e.key === " " && this.cmdAsk && this.cmdAsk.free) return;
       if (e.key === "Enter" || e.key === " " || e.key === "Tab") {
         e.preventDefault();
         const v = inp.value.trim();
@@ -171,6 +173,7 @@ export class Keyboard {
           if (this.hotGrip) this.cycleHotGrip();
           else if (this.pointMod && this.pointMod.kind === "tk") this.escape(true);
           else if (this.cmdActive() && (this.clicks.length || this.rectStart)) this.escape(true);
+          else if (this.cmdActive() && TOOL_BY_ID[this.tool].kind === "pick") this.setTool("select");
           else this.repeatCmd();
           return;
         }
@@ -310,7 +313,7 @@ export class Keyboard {
     };
     if (TOOL_BY_ID[id]) {
       if (!needDoc()) return;
-      if (id === "moveSel" || id === "copySel") {
+      if (id === "moveSel" || id === "copySel" || id === "symSave") {
         this.moveCmd(id);
         return;
       }
@@ -334,7 +337,7 @@ export class Keyboard {
       export: () => needDoc() && dlg.exportDialog(this),
       open: () => $("btnOpen").click(),
       close: () => this.doc && this.closeDoc(),
-      settings: () => needDoc() && dlg.settingsDialog(this),
+      settings: () => dlg.settingsDialog(this),
       keys: () => dlg.keysDialog(this),
       osnap: () => this.toggleSnapFlag("on"),
       ortho: () => this.toggleSnapFlag("ortho"),
@@ -369,6 +372,9 @@ export class Keyboard {
       }
       // the rail's flyout handles its own keys (arrows, Enter on a row, Esc)
       if (e.target && e.target.closest && e.target.closest("#railFly")) return;
+      // a button reached with the keyboard (Tab: the document tabs, header, panel) takes Enter and Space
+      // itself; one only clicked keeps them for the drawing (AutoCAD's Enter / Space repeat)
+      if ((e.key === "Enter" || e.key === " ") && e.target instanceof HTMLElement && e.target.matches("button:focus-visible, a:focus-visible")) return;
       // Ctrl+K: command search (UI-D9), also from the command line; F1: the shortcut sheet (UI-D14)
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
         e.preventDefault();
@@ -537,6 +543,12 @@ export class Keyboard {
       if ((e.key === "Enter" || (e.key === " " && autocad)) && this.selPrompt && !this.mmenu) {
         e.preventDefault();
         this.finishSelPrompt();
+        return;
+      }
+      if ((e.key === "Enter" || (e.key === " " && autocad)) && !this.clicks.length && !this.mmenu && this.cmdActive() && TOOL_BY_ID[this.tool].kind === "pick") {
+        // OFFSET / TRIM / EXTEND go on until Enter, as in AutoCAD
+        e.preventDefault();
+        this.setTool("select");
         return;
       }
       if (e.key === "Enter" && !this.clicks.length && !this.mmenu) {

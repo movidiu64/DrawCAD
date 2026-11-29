@@ -4,10 +4,11 @@ import { K, fmtNum, parseNum, DEFAULT_SETTINGS, derive, build, primsBBox } from 
 import { MM_POSITIONS, MM_DEFAULT, MM_SPECIAL, markingConfig } from "./mmenu.js";
 import { TOOLS, FAMILIES, TOOL_BY_ID } from "./tools.js";
 import { EN } from "./i18n_en.js";
-import { lang as uiLang, setLang, LANGS } from "./i18n.js";
+import { lang as uiLang, setLang, LANGS, tr } from "./i18n.js";
 import { SHEETS } from "./pages.js";
 import { revName } from "./revision.js";
 import { isoTemplate, cleanTemplate, templateFields } from "./tblock.js";
+import { symbolsFromFile, symbolsFile, addSymbol, symbolSummary, SYMBOL_TYPES, MAX_SYMBOLS } from "./blocks.js";
 import { COLORS, drawPrims } from "./view.js";
 import { searchCommands, commandList, conflicts, defaultKeyConfig, keyConfig, saveKeyConfig, labelOf, RESERVED_KEYS, DEFAULT_ALIASES, ACTIONS, parsePgp, importPgp } from "./commands.js";
 
@@ -57,8 +58,14 @@ function ago(ts) {
   if (!ts) return "";
   const d = new Date(ts * 1000);
   const now = new Date();
+  const min = Math.floor((now - d) / 60000);
+  if (min < 1) return "acum";
+  if (min < 60) return `acum ${min} min`;
   const hm = d.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
   if (d.toDateString() === now.toDateString()) return `azi, ${hm}`;
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return `ieri, ${hm}`;
   return d.toLocaleDateString("ro-RO");
 }
 
@@ -74,33 +81,57 @@ const MODE_NOTE = {
   session: "Documentele tale sunt legate de această sesiune a browserului: după închiderea lui nu le mai regăsești aici (exportă PDF-ul înainte). Alți utilizatori nu le văd.",
 };
 
-export function recentHtml(docs, retentionDays, mode = "personal") {
-  const modeNote = MODE_NOTE[mode] ? `<div class="sub" style="margin:6px 4px">${MODE_NOTE[mode]}</div>` : "";
+/** The recent documents: cards with thumbnails on the start page; `compact`: one row each, for the Open
+ *  dialog, where the list scrolls inside a dialog of fixed height. */
+export function recentHtml(docs, retentionDays, mode = "personal", compact = false) {
+  const modeNote = MODE_NOTE[mode] ? `<div class="sub rnote">${MODE_NOTE[mode]}</div>` : "";
   if (!docs.length) return modeNote;
   const note = retentionDays > 0
-    ? `<div class="sub" style="margin:6px 4px">Documentele stau pe server ${fmtNum(retentionDays, ",", 1)} zile de la ultima folosire, apoi se șterg automat. Ce ai exportat pe PC nu e afectat.</div>`
+    ? `<div class="sub rnote">Documentele stau pe server ${fmtNum(retentionDays, ",", 1)} zile de la ultima folosire, apoi se șterg automat. Ce ai exportat pe PC nu e afectat.</div>`
     : "";
-  return `<div class="ttl">${mode === "personal" ? "Recente" : "Documentele tale"}</div>` + docs.slice(0, 12).map((d) => `
-    <div class="item">
+  const kind = (d) => ({ image: ["img", "IMG"], dxf: ["cad", "DXF"], dwg: ["cad", "DWG"] })[d.kind] || ["pdf", "PDF"];
+  const search = docs.length > 6 || (compact && docs.length > 3) ? `<input class="rsearch" type="search" placeholder="Caută după nume" aria-label="Caută după nume">` : "";
+  // UI-D7a: a card per document, its first page as a thumbnail (made by the server, cached)
+  const title = compact ? "Documentele tale" : mode === "personal" ? "Documente recente" : "Documentele tale";
+  return `<div class="ttl"><span>${title}</span><span class="cnt mono">${docs.length}</span>${search}</div>` + docs.map((d) => {
+    const [kc, kl] = kind(d);
+    const p = (d.pages || [])[0];
+    const n = (d.pages || []).length;
+    const meta = [p ? sheetName(p) : "", n === 1 ? "1 pag." : `${n} pag.`, d.annots ? `${d.annots} ${d.annots === 1 ? "adnotare" : "adnotări"}` : ""].filter(Boolean).join(" · ");
+    return `
+    <div class="item" data-name="${esc((d.name || "").toLowerCase())}">
       <button class="open" data-doc="${d.id}">
-        <span class="badge ${d.kind === "image" ? "img" : "pdf"}">${d.kind === "image" ? "IMG" : "PDF"}</span>
-        <span style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><span translate="no" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(d.name)}</span>
-        <span class="muted" style="font-size:12px">${(d.pages || []).length} pagini · ${ago(d.updated)}${daysLeft(d.expires)}</span></span>
+        <span class="thumb"><img alt="" loading="lazy" decoding="async" src="api/doc/${d.id}/thumb?v=${Math.round((d.updated || 0) * 1000)}"><span class="badge ${kc}">${kl}</span></span>
+        <span class="info"><span class="nm" translate="no">${esc(d.name)}</span>
+        <span class="meta mono">${meta}</span>
+        <span class="when"><span>${ago(d.updated)}${daysLeft(d.expires)}</span>${d.rev ? `<span class="revb">Rev. ${esc(d.rev)}</span>` : ""}</span></span>
       </button>
       <button class="icon del" data-del="${d.id}" data-name="${esc(d.name)}" title="Șterge de pe server" aria-label="Șterge ${esc(d.name)} de pe server"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
-    </div>`).join("") + note + modeNote;
+    </div>`;
+  }).join("") + note + modeNote;
 }
 
 /** Binds the buttons of the recent list: open and delete (with confirmation). */
 export function bindRecent(container, app, onOpen) {
+  // a thumbnail that cannot be made: the card keeps its kind badge
+  container.querySelectorAll(".thumb img").forEach((im) => im.addEventListener("error", () => {
+    im.closest(".thumb").classList.add("noimg");
+    im.remove();
+  }));
+  const q = container.querySelector(".rsearch");
+  if (q) q.addEventListener("input", () => {
+    const t = q.value.trim().toLowerCase();
+    container.querySelectorAll(".item").forEach((it) => { it.hidden = !!t && !it.dataset.name.includes(t); });
+  });
   container.querySelectorAll("[data-doc]").forEach((b) => b.addEventListener("click", () => {
     if (onOpen) onOpen();
     app.loadDoc(b.dataset.doc);
   }));
   container.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
-    if (!window.confirm(`Ștergi „${b.dataset.name}” de pe server? Cotele nesalvate în PDF se pierd.`)) return;
+    if (!window.confirm(tr(`Ștergi „${b.dataset.name}” de pe server? Cotele nesalvate în PDF se pierd.`))) return;
     try {
       await api.deleteDoc(b.dataset.del);
+      if (app.forgetTab) app.forgetTab(b.dataset.del);
       b.closest(".item").remove();
       toast("Document șters de pe server");
     } catch (e) {
@@ -148,18 +179,22 @@ export async function openDialog(app) {
   try {
     docs = await api.listDocs();
   } catch (_) { /* no list */ }
+  // a dialog of fixed height: the list scrolls inside it, however many documents there are
   const dlg = showModal(`
     <h2>Deschide desen</h2>
-    <div class="cols">
-      <div class="drop" id="dDrop" style="width:auto">
-        <strong>Trage aici un PDF, un DXF / DWG sau o imagine</strong>
-        <span class="muted">PDF · DXF · DWG · PNG · JPG · TIFF</span>
-        <button class="ghost" id="dPick">Alege fișier</button>
-        <div class="row" style="margin-top:8px"><label class="lbl" for="dDpi" style="white-space:nowrap">DPI imagine</label>
-        <input type="text" id="dDpi" class="mono" placeholder="din fișier / 300" style="width:140px"></div>
-        <span class="muted" style="font-size:12px">La scanuri, scara exactă se fixează apoi cu Calibrare (K).</span>
+    <div class="openlay">
+      <div class="openside">
+        <div class="drop" id="dDrop">
+          <div class="droptile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></div>
+          <strong>Trage aici un PDF, un DXF / DWG sau o imagine</strong>
+          <span class="fmts mono">PDF · DXF · DWG · PNG · JPG · TIFF</span>
+          <button class="primary" id="dPick">Alege fișier</button>
+        </div>
+        <div class="sec"><label class="lbl" for="dDpi">DPI imagine</label>
+          <input type="text" id="dDpi" class="mono" placeholder="din fișier / 300">
+          <span class="sub">La scanuri, scara exactă se fixează apoi cu Calibrare (K).</span></div>
       </div>
-      <div class="recent" style="width:auto">${recentHtml(docs, app.retentionDays, app.mode) || `<span class="muted">Niciun document deschis încă.</span>`}</div>
+      <div class="recent compact">${recentHtml(docs, app.retentionDays, app.mode, true) || `<span class="muted">Niciun document deschis încă.</span>`}</div>
     </div>
     <div class="foot"><button class="ghost" data-close>Închide</button></div>`);
   dlg.querySelector("#dPick").addEventListener("click", () => {
@@ -464,7 +499,7 @@ export async function saveBlob(blob, fileName) {
       r.onerror = () => reject(new Error("Fișierul nu a putut fi pregătit"));
       r.readAsDataURL(blob);
     });
-    const res = await bridge.save_file(fileName, b64);
+    const res = await bridge.save_file(fileName, b64, uiLang());
     if (!res || !res.ok) {
       if (res && res.error) throw new Error(res.error);
       return null;
@@ -708,10 +743,12 @@ export function settingsDialog(app, startPane = null) {
     { id: "fonts", doc: false, label: "Fonturi DXF / DWG", scope: "Server · pentru desenele DXF / DWG deschise de acum înainte" },
     ...(ws ? [{ id: "ws", doc: false, label: "Spațiu de lucru" }] : []),
   ];
-  let cur = "style";
+  // without a document (start page) only the settings of all documents can be changed
+  const noDoc = !app.doc;
+  let cur = noDoc ? "ui" : "style";
   try {
     const last = startPane || localStorage.getItem("cotare.stab");
-    if (PANES.some((p) => p.id === last)) cur = last;
+    if (PANES.some((p) => p.id === last && !(noDoc && p.doc))) cur = last;
   } catch (_) { /* storage unavailable */ }
   const navItem = (p) => `<button role="tab" id="stab-${p.id}" data-stab="${p.id}" aria-controls="spane-${p.id}">${p.label}</button>`;
   const pane = (id, body) => {
@@ -724,8 +761,7 @@ export function settingsDialog(app, startPane = null) {
     <h2>Setări</h2>
     <div class="setlay">
       <nav class="snav" role="tablist" aria-orientation="vertical" aria-label="Secțiuni setări">
-        <div class="sgrp">Documentul curent</div>
-        ${PANES.filter((p) => p.doc).map(navItem).join("")}
+        ${noDoc ? "" : `<div class="sgrp">Documentul curent</div>${PANES.filter((p) => p.doc).map(navItem).join("")}`}
         <div class="sgrp">Toate documentele</div>
         ${PANES.filter((p) => !p.doc).map(navItem).join("")}
         <div class="sver" translate="no">DrawCAD ${esc(app.version || "dev")}</div>
@@ -984,17 +1020,25 @@ export function settingsDialog(app, startPane = null) {
     toast("Meniul radial a revenit la implicit");
   });
   $d("#sSave").addEventListener("click", () => {
+    if (noDoc) {
+      closeModal(); // the other panes save as they change
+      return;
+    }
     pending.revNo = $d("#sRev").value.trim() || "1";
     pending.author = $d("#sAuth").value.trim();
     const sc = parseNum($d("#sScale").value);
     if (sc && sc > 0) pending.scale = sc;
     app.setSettings(pending);
     if ($d("#sDef").checked) {
-      // the style only: not this document's scale or revision
-      const { scale, revNo, exportedRev, ...style } = { ...app.settings };
+      // the style only: not this document's scale (also per DXF layout), revision, revision date or
+      // blackening of its drawing
+      const { scale, scaleBySrc, revNo, revDate, exportedRev, ink, ...style } = { ...app.settings };
       void scale;
+      void scaleBySrc;
       void revNo;
+      void revDate;
       void exportedRev;
+      void ink;
       try {
         localStorage.setItem("cotare.defaults", JSON.stringify(style));
       } catch (_) { /* storage unavailable */ }
@@ -1172,7 +1216,7 @@ export function tblockDialog(app, opts = {}) {
     dlg.querySelectorAll("[data-tbren]").forEach((b) => b.addEventListener("click", () => {
       const list2 = lib();
       const t = list2[Number(b.dataset.tbren)];
-      const name = window.prompt("Numele indicatorului", t.name);
+      const name = window.prompt(tr("Numele indicatorului"), t.name);
       if (name && name.trim()) {
         t.name = name.trim().slice(0, 80);
         save(list2);
@@ -1196,13 +1240,13 @@ export function tblockDialog(app, opts = {}) {
     dlg.querySelectorAll("[data-tbdel]").forEach((b) => b.addEventListener("click", () => {
       const list2 = lib();
       const t = list2[Number(b.dataset.tbdel)];
-      if (!window.confirm(`Ștergi indicatorul „${t.name}” din bibliotecă? Desenele pe care e pus nu se schimbă.`)) return;
+      if (!window.confirm(tr(`Ștergi indicatorul „${t.name}” din bibliotecă? Desenele pe care e pus nu se schimbă.`))) return;
       list2.splice(Number(b.dataset.tbdel), 1);
       save(list2);
     }));
     dlg.querySelector("#tbNew").addEventListener("click", () => tblockGenerator(app, () => tblockDialog(app, opts)));
     dlg.querySelector("#tbSel").addEventListener("click", async () => {
-      const name = window.prompt("Numele indicatorului", "Indicatorul meu");
+      const name = window.prompt(tr("Numele indicatorului"), tr("Indicatorul meu"));
       if (!name) return;
       const t = await app.tblockFromSelection(name.trim().slice(0, 80));
       if (!t) {
@@ -1240,6 +1284,130 @@ export function tblockDialog(app, opts = {}) {
     });
     obs.observe(modal(), { attributes: true, attributeFilter: ["hidden"] });
   }
+}
+
+/** Own symbols (BLOCK / INSERT): place, rename, export, delete; new from the selection; import. */
+export function symbolDialog(app) {
+  const lib = () => app.symbolLib();
+  const nSel = app.selectedAll().filter((a) => a.page === app.page && SYMBOL_TYPES.has(a.type)).length;
+  const fileName = (name) => `${String(name).replace(/[\\/:*?<>|\u0022]+/g, "_")}.drawcad-sym.json`;
+  const render = (q = "") => {
+    const all = lib();
+    const f = q.trim().toLowerCase();
+    const list = all.map((s, i) => ({ s, i })).filter(({ s }) => !f || s.name.toLowerCase().includes(f));
+    const rows = list.map(({ s, i }) => {
+      const { n, img } = symbolSummary(s);
+      return `<div class="symcard${s.id === app.symCur ? " cur" : ""}">
+        <button class="symput" data-symput="${i}" title="Pune pe desen"><img class="symthumb" src="${app.symbolThumb(s)}" alt=""${symbolSummary(s).img ? ` data-symimg="${i}"` : ""}><span class="symname">${esc(s.name)}</span>
+          <span class="sub">${n} ${n === 1 ? "obiect" : "obiecte"}${img ? ` · ${img} ${img === 1 ? "imagine" : "imagini"}` : ""}</span></button>
+        <div class="symacts"><button class="ghost" data-symren="${i}">Redenumește</button>
+          <button class="ghost" data-symexp="${i}">Exportă</button>
+          <button class="ghost danger" data-symdel="${i}" aria-label="Șterge ${esc(s.name)}">Șterge</button></div></div>`;
+    }).join("");
+    const empty = all.length
+      ? `<div class="note">Niciun simbol nu se potrivește cu „${esc(q)}”.</div>`
+      : `<div class="note">Niciun simbol încă. Desenează sau pune adnotările (o notă standard, un simbol al firmei, o rugozitate cu text), selectează-le și alege „Din selecție” (sau comanda B / BLOCK).</div>`;
+    const d = showModal(`
+      <h2>Simboluri</h2>
+      <div class="sub">Grupuri de adnotări salvate în acest browser, puse pe orice desen cu un click (I / INSERT). Le muți pe alt calculator cu Exportă / Importă.</div>
+      ${all.length > 6 ? `<div class="field"><input type="search" id="symQ" placeholder="Caută după nume" value="${esc(q)}" aria-label="Caută după nume"></div>` : ""}
+      <div class="symlist">${rows || empty}</div>
+      <div class="row"><button class="ghost" id="symSel" ${nSel ? "" : `disabled title="Selectează întâi adnotările simbolului"`}>Din selecție (${nSel})</button>
+        <button class="ghost" id="symImp">Importă…</button>
+        <button class="ghost" id="symExpAll" ${all.length ? "" : "disabled"}>Exportă tot</button>
+        <input type="file" id="symFile" accept=".json,application/json" hidden></div>
+      <div class="foot"><button class="ghost" data-close>Închide</button></div>`);
+    // symbols with images: the picture again once the images are decoded
+    d.querySelectorAll("img[data-symimg]").forEach(async (im) => {
+      const s = all[Number(im.dataset.symimg)];
+      if (s) im.src = await app.symbolThumbFull(s);
+    });
+    const qi = d.querySelector("#symQ");
+    if (qi) {
+      qi.addEventListener("input", () => {
+        render(qi.value);
+        const q2 = dialog().querySelector("#symQ");
+        if (q2) {
+          q2.focus();
+          q2.setSelectionRange(q2.value.length, q2.value.length);
+        }
+      });
+    }
+    const save = (list2) => {
+      if (app.saveSymbolLib(list2)) render(q);
+    };
+    d.querySelectorAll("[data-symput]").forEach((b) => b.addEventListener("click", () => {
+      app.symCur = lib()[Number(b.dataset.symput)].id;
+      closeModal();
+      if (app.tool === "symbol") app.updateCmdPrompt();
+      else app.setTool("symbol");
+    }));
+    d.querySelectorAll("[data-symren]").forEach((b) => b.addEventListener("click", () => {
+      const list2 = lib();
+      const s = list2[Number(b.dataset.symren)];
+      const name = window.prompt(tr("Numele simbolului"), s.name);
+      if (!name || !name.trim()) return;
+      const clean = name.replace(/\s+/g, " ").trim().slice(0, 80);
+      if (list2.some((x) => x !== s && x.name.toLowerCase() === clean.toLowerCase())) {
+        toast(`Există deja un simbol „${clean}”`);
+        return;
+      }
+      list2[Number(b.dataset.symren)] = { ...s, name: clean }; // a new object: the kept library is not changed before saving
+      save(list2);
+    }));
+    d.querySelectorAll("[data-symexp]").forEach((b) => b.addEventListener("click", async () => {
+      const s = lib()[Number(b.dataset.symexp)];
+      await saveBlob(new Blob([symbolsFile([s])], { type: "application/json" }), fileName(s.name));
+    }));
+    d.querySelectorAll("[data-symdel]").forEach((b) => b.addEventListener("click", () => {
+      const list2 = lib();
+      const s = list2[Number(b.dataset.symdel)];
+      if (!window.confirm(tr(`Ștergi simbolul „${s.name}” din bibliotecă? Desenele pe care e pus nu se schimbă.`))) return;
+      list2.splice(Number(b.dataset.symdel), 1);
+      if (app.symCur === s.id) app.symCur = null;
+      save(list2);
+    }));
+    d.querySelector("#symSel").addEventListener("click", () => {
+      closeModal();
+      if (app.tool !== "select") app.setTool("select");
+      app.runCommand("symSave");
+    });
+    d.querySelector("#symExpAll").addEventListener("click", async () => {
+      await saveBlob(new Blob([symbolsFile(lib())], { type: "application/json" }), `${uiLang() === "en" ? "symbols" : "simboluri"}.drawcad-sym.json`);
+    });
+    d.querySelector("#symImp").addEventListener("click", () => d.querySelector("#symFile").click());
+    d.querySelector("#symFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const got = symbolsFromFile(await file.text());
+        let list2 = lib();
+        let repl = 0;
+        let left = 0;
+        for (const s of got) {
+          const r = addSymbol(list2, s);
+          list2 = r.list;
+          if (r.replaced) repl++;
+          if (r.full) left++;
+        }
+        save(list2);
+        const n = got.length - left;
+        toast(`Importat: ${n} ${n === 1 ? "simbol" : "simboluri"}${repl ? ` (${repl} cu același nume înlocuite)` : ""}`
+          + (left ? ` · ${left} nu au încăput: biblioteca are cel mult ${MAX_SYMBOLS}` : ""), left ? 9000 : 5000);
+      } catch (err) {
+        toast(`Nu s-a putut importa: ${err.message}`, 6000);
+      }
+    });
+  };
+  render();
+  // opened by the tool with nothing to place and closed without choosing: back to Select
+  const obs = new MutationObserver(() => {
+    if (modal().hidden) {
+      obs.disconnect();
+      if (app.tool === "symbol" && !app.currentSymbol()) app.setTool("select");
+    }
+  });
+  obs.observe(modal(), { attributes: true, attributeFilter: ["hidden"] });
 }
 
 /** A new title block after ISO 7200: name, language of the labels, the owner (company) or a logo. */
@@ -1313,13 +1481,14 @@ const SETTINGS_PAGES = [
   ["ui", "Interfață", "limbă bara de unelte etichete temă"],
   ["cmds", "Comenzi și meniu", "taste directe comenzi AutoCAD meniu radial"],
   ["fonts", "Fonturi DXF / DWG", "font lipsă ISOCPEUR AIGDT GDT SHX TrueType simboluri"],
+  ["ws", "Spațiu de lucru", "cod alt calculator browser documente continuă mută"],
 ];
 
 /** Ctrl+K: finds a tool, an action or a settings page by name (Romanian or English), alias or what it
  *  does; ↑ ↓ Enter runs it, Esc closes. */
 export function commandSearch(app) {
   const cfg = keyConfig();
-  const extra = SETTINGS_PAGES.map(([id, label, desc]) => ({ id: `settings:${id}`, kind: "settings", label: `Setări → ${label}`, group: "Setări", key: "", aliases: [], desc }));
+  const extra = SETTINGS_PAGES.filter(([id]) => id !== "ws" || (app.mode && app.mode !== "personal")).map(([id, label, desc]) => ({ id: `settings:${id}`, kind: "settings", label: `Setări → ${label}`, group: "Setări", key: "", aliases: [], desc }));
   const dlg = showModal(`
     <div class="palette">
       <input type="search" id="pkQ" class="pk" placeholder="Caută o comandă: cotă, rază, DLI, export, scară…" autocomplete="off" spellcheck="false" aria-label="Caută o comandă">
@@ -1372,7 +1541,8 @@ export function generalKeysHtml(ac) {
       <b>Shift</b> ortho · <b>Alt</b> fără snap · <b>Esc</b> renunță · <b>Del</b> șterge selecția<br>
       <b>Ctrl+C / Ctrl+V</b> copiază / lipește la cursor · <b>Ctrl+D</b> duplică · <b>Ctrl+A</b> selectează tot · <b>Ctrl+F</b> caută text / OCR<br>
       <b>Shift+click</b> sau dreptunghi pe zonă goală = selecție multiplă · <b>săgeți</b> mută 0,5 mm<br>
-      <b>Ctrl+Z / Ctrl+Y</b> anulează / refă · <b>F</b> potrivește · <b>Shift+F</b> zoom pe selecție · <b>dublu-click</b> editează · rotița = zoom · Space+tragere = mută`;
+      <b>Ctrl+Z / Ctrl+Y</b> anulează / refă · <b>F</b> potrivește · <b>Shift+F</b> zoom pe selecție · <b>dublu-click</b> editează · rotița = zoom · Space+tragere = mută<br>
+      <b>F3</b> snap · <b>F8</b> ortho · <b>F10</b> polar · <b>F11</b> urmărire · <b>F12</b> intrare dinamică · <b>Tab</b> următorul punct de snap · <b>PageUp / PageDown</b> pagina · <b>Ctrl+S</b> export · <b>Ctrl+0</b> ecran curat`;
 }
 
 /** ? / F1: every tool by family with its key and commands, the general keys, a filter. */
@@ -1382,7 +1552,9 @@ export function shortcutSheet(app) {
   const cl = Object.fromEntries(commandList(cfg).map((c) => [c.id, c]));
   const row = (c) => `<div class="ssrow" data-q="${esc(`${c.label} ${EN[c.label] || ""} ${c.aliases.join(" ")}`.toLowerCase())}"><span>${esc(c.label)}</span><i class="mono">${esc(c.aliases.slice(0, 2).join(" · "))}</i>${!ac && c.key ? `<kbd class="mono">${esc(c.key)}</kbd>` : "<kbd></kbd>"}</div>`;
   const fams = FAMILIES.map((f) => `<div class="ssfam"><div class="ssh">${esc(f.label)}</div>${f.tools.map((id) => cl[id] && row(cl[id])).filter(Boolean).join("")}</div>`).join("");
-  const acts = commandList(cfg).filter((c) => c.kind === "action");
+  // tools outside the rail families (MOVE, COPY, BLOCK, CALIB…): with the commands
+  const inFam = new Set(FAMILIES.flatMap((f) => f.tools));
+  const acts = commandList(cfg).filter((c) => c.kind === "action" || (!inFam.has(c.id) && c.aliases.length && !["select", "pan"].includes(c.id)));
   const dlg = showModal(`
     <h2>Taste și comenzi${ac ? " · comenzi AutoCAD" : ""}</h2>
     <div class="field"><label for="ssQ">Filtrează</label><input type="search" id="ssQ" placeholder="ex.: cerc, DLI, rază" autocomplete="off"></div>
@@ -1606,7 +1778,10 @@ export function storedDefaults() {
   // new documents: drawing texts and the decimal separator follow the UI language
   const byLang = uiLang() === "en" ? { dlang: "en", sep: "." } : { dlang: "ro" };
   try {
-    return { ...DEFAULT_SETTINGS, ...byLang, ...JSON.parse(localStorage.getItem("cotare.defaults") || "{}") };
+    // defaults saved by earlier versions may hold one document's values: those are left out
+    const { scale, scaleBySrc, revNo, revDate, exportedRev, ink, ...saved } = JSON.parse(localStorage.getItem("cotare.defaults") || "{}") || {};
+    void [scale, scaleBySrc, revNo, revDate, exportedRev, ink];
+    return { ...DEFAULT_SETTINGS, ...byLang, ...saved };
   } catch (_) {
     return { ...DEFAULT_SETTINGS, ...byLang };
   }

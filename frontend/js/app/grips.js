@@ -420,8 +420,8 @@ export class Grips {
   }
 
   /** An option that needs a value: the next Enter in the command line answers it. */
-  askValue(text, onValue) {
-    this.cmdAsk = { text, onValue };
+  askValue(text, onValue, free = false) {
+    this.cmdAsk = { text, onValue, free };
     this.updateCmdPrompt();
     this.focusCmdLine("");
     return true;
@@ -565,6 +565,7 @@ export class Grips {
       this.retentionDays = 0;
     }
     this.buildToolbar();
+    await this.restoreUnsaved();
     this.bindUi();
     this.bindSnapUi();
     this.bindCanvas();
@@ -586,7 +587,8 @@ export class Grips {
       this.loadDoc(m[1]);
       return;
     }
-    const last = localStorage.getItem("cotare.lastDoc");
+    this.renderDocTabs();
+    const last = localStorage.getItem("cotare.lastDoc") || (this.tabs[0] && this.tabs[0].id);
     if (last) this.loadDoc(last, true);
   }
 }
