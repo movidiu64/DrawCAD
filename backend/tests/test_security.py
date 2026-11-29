@@ -67,6 +67,33 @@ def malicious_pdf() -> bytes:
     return out.getvalue()
 
 
+
+def _asgi_get(host, path, headers=None):
+    """GET straight through the ASGI app (no HTTP client library needed): (status, headers)."""
+    import asyncio
+
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "http",
+             "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
+             "headers": [(b"host", host.encode())] + [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+             "client": ("127.0.0.1", 50000), "server": (host.split(":")[0], 8080)}
+    out = {}
+    sent = False
+
+    async def receive():
+        nonlocal sent
+        if not sent:
+            sent = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+        await asyncio.sleep(3600)
+
+    async def send(msg):
+        if msg["type"] == "http.response.start":
+            out["status"] = msg["status"]
+            out["headers"] = {k.decode().lower(): v.decode() for k, v in msg.get("headers", [])}
+
+    asyncio.run(appmain.app(scope, receive, send))
+    return out["status"], out["headers"]
+
 class SecurityTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -178,19 +205,16 @@ class SecurityTest(unittest.TestCase):
     def test_allowed_hosts_and_health(self):
         """With DRAWCAD_ALLOWED_HOSTS other host names get 421, except the health check (the container's
         own check calls it as 127.0.0.1); the interface is served with Cache-Control: no-cache."""
-        from starlette.testclient import TestClient
-
         old = appmain.ALLOWED_HOSTS
         appmain.ALLOWED_HOSTS = {"192.168.1.10", "unraid.local"}
         try:
-            local = TestClient(appmain.app, base_url="http://127.0.0.1:8080")
-            self.assertEqual(local.get("/api/health").status_code, 200)
-            self.assertEqual(local.get("/api/docs").status_code, 421)
-            ok = TestClient(appmain.app, base_url="http://unraid.local:8080")
-            self.assertEqual(ok.get("/api/docs").status_code, 200)
-            r = ok.get("/js/main.js")
-            self.assertEqual(r.headers.get("cache-control"), "no-cache")
-            self.assertEqual(ok.get("/js/main.js", headers={"If-None-Match": r.headers["etag"]}).status_code, 304)
+            self.assertEqual(_asgi_get("127.0.0.1:8080", "/api/health")[0], 200)
+            self.assertEqual(_asgi_get("127.0.0.1:8080", "/api/docs")[0], 421)
+            self.assertEqual(_asgi_get("unraid.local:8080", "/api/docs")[0], 200)
+            st, h = _asgi_get("unraid.local:8080", "/js/main.js")
+            self.assertEqual(st, 200)
+            self.assertEqual(h.get("cache-control"), "no-cache")
+            self.assertEqual(_asgi_get("unraid.local:8080", "/js/main.js", {"if-none-match": h["etag"]})[0], 304)
         finally:
             appmain.ALLOWED_HOSTS = old
 
