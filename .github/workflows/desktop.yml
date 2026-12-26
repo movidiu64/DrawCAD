@@ -62,10 +62,13 @@ jobs:
           $sha = "bee9e3434bd94fd65387d9be28cd467a41f61b1275383b55b0f59a1331270ae4"
           $url = "https://github.com/tesseract-ocr/tesseract/releases/download/$v/tesseract-ocr-w64-setup-$v.$build.exe"
           $exe = Join-Path $env:RUNNER_TEMP "tesseract-setup.exe"
-          for ($i = 1; $i -le 4; $i++) {
-            try { Invoke-WebRequest $url -OutFile $exe; break }
-            catch { if ($i -eq 4) { throw }; Write-Host "download failed ($($_.Exception.Message)), retry $i"; Start-Sleep (15 * $i) }
+          function Get-File($from, $to) {
+            for ($i = 1; $i -le 4; $i++) {
+              try { Invoke-WebRequest $from -OutFile $to; return }
+              catch { if ($i -eq 4) { throw }; Write-Host "download failed ($($_.Exception.Message)), retry $i"; Start-Sleep (15 * $i) }
+            }
           }
+          Get-File $url $exe
           if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne $sha) { Write-Host "::error::Tesseract installer checksum mismatch"; exit 1 }
           $src = "C:\Program Files\Tesseract-OCR"
           # NSIS: silent, the folder last and unquoted
@@ -74,13 +77,20 @@ jobs:
           $dst = Join-Path $env:RUNNER_TEMP "tesseract"
           New-Item -ItemType Directory -Force "$dst\tessdata\configs" | Out-Null
           Copy-Item "$src\*.exe", "$src\*.dll" $dst
-          Copy-Item "$src\tessdata\eng.traineddata", "$src\tessdata\osd.traineddata" "$dst\tessdata"
           Copy-Item "$src\tessdata\configs\*" "$dst\tessdata\configs"
           Get-ChildItem $src -File | Where-Object { $_.Name -match "LICENSE|COPYING|AUTHORS|README" } | Copy-Item -Destination $dst
-          Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_fast/raw/main/ron.traineddata" -OutFile "$dst\tessdata\ron.traineddata"
+          # the languages are not in the installer: it downloads them itself, once, and in silent mode a failed
+          # download goes unnoticed (eng.traineddata was missing), so they are taken here, with retries
+          foreach ($l in "eng", "osd", "ron") {
+            Get-File "https://github.com/tesseract-ocr/tessdata_fast/raw/main/$l.traineddata" "$dst\tessdata\$l.traineddata"
+          }
           # we do not need the training tools: only tesseract.exe
           Get-ChildItem $dst -Filter *.exe | Where-Object { $_.Name -ne "tesseract.exe" } | Remove-Item
-          & "$dst\tesseract.exe" --list-langs
+          $langs = & "$dst\tesseract.exe" --list-langs
+          $langs | Write-Host
+          foreach ($l in "eng", "osd", "ron") {
+            if ($langs -notcontains $l) { Write-Host "::error::Tesseract does not list the language $l"; exit 1 }
+          }
           $mb = [math]::Round(((Get-ChildItem $dst -Recurse | Measure-Object Length -Sum).Sum / 1MB), 1)
           Write-Host "::notice::Tesseract in the package: $mb MB"
           "TESSERACT_DIR=$dst" >> $env:GITHUB_ENV
