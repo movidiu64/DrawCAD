@@ -227,7 +227,7 @@ def process(path: str, out_dir: str, dpi: float | None, units: int | None = None
         except Image.DecompressionBombError as e:
             raise Rejected(f"Imagine respinsă (prea mare): {e}") from e
         except Exception as e:  # noqa: BLE001
-            raise Rejected(f"Nu e PDF și nici imagine citibilă: {e}") from e
+            raise Rejected("Fișierul nu e un PDF, un DXF / DWG sau o imagine care se poate citi", repr(e)) from e
     else:
         if not data.startswith(b"%PDF-"):
             data = data[data.find(b"%PDF-"):]
@@ -243,6 +243,7 @@ def process(path: str, out_dir: str, dpi: float | None, units: int | None = None
             if state is not None:
                 _restore_images(exported, state, out_dir)
         data, removed = sanitize_pdf(data)
+        data = pdfcore.normalize_boxes(data)
     info = pdfcore.open_info(data)
     pages = info["pages"]
     if not pages:
@@ -449,13 +450,14 @@ def main(argv):
         _emit(out_dir, {"ok": True, **res})
         return 0
     except Rejected as e:
-        _emit(out_dir, {"ok": False, "error": str(e)})
+        _emit(out_dir, {"ok": False, "error": e.args[0] if e.args else "", **({"detail": str(e.args[1])[:500]} if len(e.args) > 1 else {})})
         return 2
     except MemoryError:
         _emit(out_dir, {"ok": False, "error": "Fișierul cere prea multă memorie la citire"})
         return 3
     except Exception as e:  # noqa: BLE001
-        _emit(out_dir, {"ok": False, "error": f"PDF imposibil de citit: {e}"})
+        # the library's own message (object addresses, server paths) is for the log, not for the user
+        _emit(out_dir, {"ok": False, "error": "PDF deteriorat sau incomplet: nu poate fi citit", "detail": repr(e)[:500]})
         return 4
 
 

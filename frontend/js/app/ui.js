@@ -358,6 +358,20 @@ export class Interface {
         location.reload();
       });
     });
+    // a button or checkbox clicked with the mouse does not keep the focus: the next keys (Enter, Space,
+    // a command) are for the drawing. Reached with Tab it keeps it; menus and dialogs have their own keys.
+    $("app").addEventListener("click", (e) => {
+      if (!e.detail) return; // pressed from the keyboard
+      const hit = e.target.closest("label, button, input");
+      const c = hit && hit.tagName === "LABEL" ? hit.control : hit;
+      if (!c || !c.matches("button, input[type=checkbox], input[type=radio]") || c.closest("[role=menu], [aria-haspopup], #railFly")) return;
+      if (c === hit) c.blur();
+      else setTimeout(() => c.blur(), 0); // a label gives the focus to its checkbox after this event
+    }, true);
+    // a list in the bars at the bottom and top, once chosen with the mouse, gives the keys back as well
+    $("app").addEventListener("change", (e) => {
+      if (e.target.matches("select:not(:focus-visible)") && !e.target.closest("#panel")) e.target.blur();
+    });
     $("btnUndo").addEventListener("click", () => this.doUndo());
     $("btnRedo").addEventListener("click", () => this.doRedo());
     $("btnZoomIn").addEventListener("click", () => this.view.zoomAt(1.25, this.view.cw / 2, this.view.ch / 2));

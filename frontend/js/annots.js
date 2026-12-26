@@ -729,7 +729,10 @@ export function holeTable(ords, arcs, S, prev = null) {
     // a counterbore or a thread has several circles: the smallest (nearly) full one is the hole
     const full = at.filter((a) => Math.abs(a[4] ?? Math.PI * 2) >= Math.PI * 0.99);
     const r = Math.min(...(full.length ? full : at).map((a) => a[2]));
-    return round((2 * r * scale) / K, 1);
+    const d = (2 * r * scale) / K;
+    // the noise of the PDF's coordinates (6,59998) goes away; a real second decimal (Ø10,25) stays
+    const d1 = round(d, 1);
+    return Math.abs(d - d1) <= 0.02 ? d1 : round(d, 2);
   };
   const prevRows = prev && Array.isArray(prev.pts) ? prev.pts.map((q, i) => ({ q, r: (prev.rows || [])[i] })) : [];
   let items = holes.map((h) => {

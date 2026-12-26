@@ -1047,6 +1047,7 @@ def _dxf_to_pdf(data: bytes, max_entities: int) -> tuple[bytes, dict]:
     from reportlab.pdfgen import canvas as rl
 
     doc, auditor = load(data)
+    _fix_stacks(doc)
     fix_viewports(doc)
     rebuilt = rebuild_inventor(doc)
     if max_entities:
@@ -1135,9 +1136,7 @@ def _dxf_to_pdf(data: bytes, max_entities: int) -> tuple[bytes, dict]:
     pdf = buf.getvalue()
     if rebuilt:
         # the drawing as placed again: the DXF kept for export is this one
-        s = io.StringIO()
-        doc.write(s)
-        fixed = s.getvalue().encode("utf-8")
+        fixed = _dxf_bytes(doc)
     checked = _checked_maps(pdf, [h for h, _l in maps])
     info = {"pages": pages, "fixes": len(auditor.fixes), "errors": len(auditor.errors), "units_mm": unit,
             "inventor": rebuilt, "handles": checked,
@@ -1146,6 +1145,27 @@ def _dxf_to_pdf(data: bytes, max_entities: int) -> tuple[bytes, dict]:
     if rebuilt:
         info["fixed_dxf"] = fixed
     return pdf, info
+
+
+def _dxf_bytes(doc) -> bytes:
+    """The DXF as a file, in the encoding its version calls for: the drawing's code page up to R2004, UTF-8
+    from R2007 on. A character the code page does not have is written as \\U+XXXX, as AutoCAD does."""
+    s = io.StringIO()
+    doc.write(s)
+    return s.getvalue().encode(doc.output_encoding, errors="dxfreplace")
+
+
+# a stacked text (tolerances, "\\S+0.1^-0.2;"): what is between \\S and the semicolon
+_STACK = re.compile(r"(?<!\\)((?:\\\\)*)\\S((?:\\.|[^;\\])*)")
+
+
+def _fix_stacks(doc) -> None:
+    """In a DXF, `^` followed by a letter is a control character, so a stacked text is written with a space
+    after it ("+0.1^ -0.2"). LibreDWG copies the text of a DWG as it is, without that space: "^-" was read
+    as "k" and the minus was lost. The space is added in every multi-line text, blocks included."""
+    for e in doc.entitydb.values():
+        if e.dxftype() == "MTEXT" and "\\S" in e.text:
+            e.text = _STACK.sub(lambda m: f"{m[1]}\\S" + re.sub(r"\^(?! )", "^ ", m[2]), e.text)
 
 
 def _layer_map(doc, per_page: list) -> dict:
@@ -1322,9 +1342,7 @@ def export_source(data: bytes, pages: list[dict], color: str = "black", hidden: 
             out.add_prims(pg["prims"], color)
         for k, v in out.counts.items():
             add(k, v)
-    s = io.StringIO()
-    doc.write(s)
-    return s.getvalue().encode("utf-8"), counts
+    return _dxf_bytes(doc), counts
 
 
 if __name__ == "__main__":  # quick manual check: python -m app.dxfin file.dxf out.pdf

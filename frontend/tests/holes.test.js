@@ -20,6 +20,11 @@ test("hole table: X and Y from the base, diameter from the smallest full circle"
   assert.deepEqual(t.rows.map((r) => [r.x, r.y, r.d]), [["10", "10", "6,6"], ["30", "10", "6,6"], ["30", "30", "11"]]);
 });
 
+test("hole table: a diameter with two decimals is kept, coordinate noise is not", () => {
+  const t = holeTable([ordX, ordY], [circ(30, 90, 10.25), circ(50, 90, 6.612), circ(50, 70, 6.6)], S);
+  assert.deepEqual(t.rows.map((r) => r.d), ["10,25", "6,6", "6,6"]);
+});
+
 test("hole table: same diameter, same letter", () => {
   const t = holeTable([ordX, ordY], arcs, S);
   assert.deepEqual(t.rows.map((r) => r.tag), ["A1", "A2", "B1"]);

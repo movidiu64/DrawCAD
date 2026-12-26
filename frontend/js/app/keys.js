@@ -8,7 +8,7 @@ import { parsePointMod, routeKey } from "../pointin.js";
 import * as dlg from "../dialogs.js";
 import { directKeyMap, resolveCommand, suggest, commandList, labelOf, ACTIONS } from "../commands.js";
 import { tr } from "../i18n.js";
-import { $ } from "./util.js";
+import { $, typingIn } from "./util.js";
 
 export class Keyboard {
   // ------------------------------------------------------------ keyboard
@@ -169,12 +169,7 @@ export class Keyboard {
         if (!v) {
           inp.blur();
           if (e.key === "Tab") return;
-          // during a command: finish it (polyline, series) or stop; otherwise repeat the last one
-          if (this.hotGrip) this.cycleHotGrip();
-          else if (this.pointMod && this.pointMod.kind === "tk") this.escape(true);
-          else if (this.cmdActive() && (this.clicks.length || this.rectStart)) this.escape(true);
-          else if (this.cmdActive() && TOOL_BY_ID[this.tool].kind === "pick") this.setTool("select");
-          else this.repeatCmd();
+          this.confirmCmd();
           return;
         }
         if (this.cmdAsk && e.key !== "Tab") {
@@ -254,6 +249,22 @@ export class Keyboard {
     inp.blur();
     $("cmdSug").hidden = true;
     this.runCommand(c.id);
+  }
+
+  /** Enter with nothing typed, or Space tapped on the drawing (AutoCAD mode): goes on with what is in
+   *  progress (selection, grip, polyline, series, row of ordinates) or ends it; otherwise repeats the
+   *  last command. */
+  confirmCmd() {
+    if (this.selPrompt) this.finishSelPrompt();
+    else if (this.hotGrip) this.cycleHotGrip();
+    else if (this.pointMod && this.pointMod.kind === "tk") this.escape(true);
+    else if (this.cmdAsk) {
+      // a question left without an answer: dropped, the default stays
+      this.cmdAsk = null;
+      this.updateCmdPrompt();
+    } else if (this.cmdActive() && (this.clicks.length || this.rectStart || this.placing)) this.escape(true);
+    else if (this.cmdActive() && TOOL_BY_ID[this.tool].kind === "pick") this.setTool("select"); // OFFSET / TRIM / EXTEND end
+    else this.repeatCmd();
   }
 
   repeatCmd() {
@@ -370,11 +381,12 @@ export class Keyboard {
         }
         return;
       }
+      if (this._pageBusy) return; // a page operation waits for the server: the drawing takes no input
       // the rail's flyout handles its own keys (arrows, Enter on a row, Esc)
       if (e.target && e.target.closest && e.target.closest("#railFly")) return;
       // a button reached with the keyboard (Tab: the document tabs, header, panel) takes Enter and Space
       // itself; one only clicked keeps them for the drawing (AutoCAD's Enter / Space repeat)
-      if ((e.key === "Enter" || e.key === " ") && e.target instanceof HTMLElement && e.target.matches("button:focus-visible, a:focus-visible")) return;
+      if ((e.key === "Enter" || e.key === " ") && e.target instanceof HTMLElement && e.target.matches("button:focus-visible, a:focus-visible, input:focus-visible")) return;
       // Ctrl+K: command search (UI-D9), also from the command line; F1: the shortcut sheet (UI-D14)
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
         e.preventDefault();
@@ -417,8 +429,7 @@ export class Keyboard {
         this.toggleSnapFlag(fk);
         return;
       }
-      const tag = document.activeElement && document.activeElement.tagName;
-      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (typingIn()) return;
       if (e.key === "?" && !e.ctrlKey && !e.metaKey && !this.mmenu) {
         e.preventDefault();
         dlg.shortcutSheet(this);
@@ -540,12 +551,12 @@ export class Keyboard {
         e.preventDefault();
         return;
       }
-      if ((e.key === "Enter" || (e.key === " " && autocad)) && this.selPrompt && !this.mmenu) {
+      if (e.key === "Enter" && this.selPrompt && !this.mmenu) {
         e.preventDefault();
         this.finishSelPrompt();
         return;
       }
-      if ((e.key === "Enter" || (e.key === " " && autocad)) && !this.clicks.length && !this.mmenu && this.cmdActive() && TOOL_BY_ID[this.tool].kind === "pick") {
+      if (e.key === "Enter" && !this.clicks.length && !this.mmenu && this.cmdActive() && TOOL_BY_ID[this.tool].kind === "pick") {
         // OFFSET / TRIM / EXTEND go on until Enter, as in AutoCAD
         e.preventDefault();
         this.setTool("select");
@@ -613,11 +624,7 @@ export class Keyboard {
         // AutoCAD mode: Space pressed briefly (no drag) = Enter: finishes or repeats the command
         const tap = this.space && !this.spaceDragged && Date.now() - (this.spaceAt || 0) < 300;
         if (tap && this.keyCfg && this.keyCfg.mode === "autocad" && !dlg.isModalOpen()) {
-          const tag = document.activeElement && document.activeElement.tagName;
-          if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
-            if (this.clicks.length) this.escape(true);
-            else this.repeatCmd();
-          }
+          if (!typingIn() && !this.mmenu && !this._pageBusy) this.confirmCmd();
         }
         this.space = false;
         $("canvas").style.cursor = this.tool === "pan" ? "grab" : this.tool === "select" ? "default" : "crosshair";

@@ -84,7 +84,7 @@ function dimTool(kind, prefix) {
 export const TOOLS = [
   { id: "select", label: "Selecție", key: "V", group: "Navigare", icon: "M5 3l13 8-6 1.5L9 19z", kind: "select",
     hint: "Click pe o adnotare pentru a o edita · trage de pătrățele · Delete șterge · Esc deselectează" },
-  { id: "pan", label: "Mută", key: "H", group: "Navigare", icon: "M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3", kind: "pan",
+  { id: "pan", label: "Mută foaia", key: "H", group: "Navigare", icon: "M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3", kind: "pan",
     hint: "Trage pentru a muta foaia · rotița = zoom · oricând: butonul din mijloc sau Space + tragere" },
 
   { id: "measure", label: "Măsoară", key: "M", group: "Navigare", icon: "M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2", kind: "clicks", n: 2,

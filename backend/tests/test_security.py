@@ -386,7 +386,7 @@ class SecurityTest(unittest.TestCase):
             ca = cookie_of(h)
             self.assertIsNotNone(ca)
             self.assertIn("HttpOnly", h["Set-Cookie"])
-            self.assertIn("SameSite=Strict", h["Set-Cookie"])
+            self.assertIn("SameSite=Lax", h["Set-Cookie"])
             st, h, _b = self.call("GET", "/api/docs")
             cb = cookie_of(h)
             self.assertNotEqual(ca, cb)
@@ -417,6 +417,34 @@ class SecurityTest(unittest.TestCase):
             self.assertEqual(self.call("POST", "/api/workspace", {"code": "scurt"}, {"Cookie": cb})[0], 400)
         finally:
             appmain.MODE = old
+
+    def test_link_from_another_site_keeps_the_workspace(self):
+        """A page opened from a link on another site may arrive without the cookie the browser has: the
+        answer must not replace it with a new one (the documents would be gone)."""
+        old = appmain.MODE
+        appmain.MODE = "private"
+        try:
+            cross = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}
+            for path in ("/", "/css/app.css", "/api/health"):
+                self.assertIsNone(self.call("GET", path, headers=cross)[1].get("Set-Cookie"), path)
+            st, h, _b = self.call("GET", "/")
+            self.assertEqual(st, 200)
+            self.assertIn("SameSite=Lax", h["Set-Cookie"])
+            code = h["Set-Cookie"].split(";")[0]
+            # with the cookie: the same code, renewed (one set as Strict by an older version becomes Lax)
+            h = self.call("GET", "/", headers={**cross, "Cookie": code})[1]
+            self.assertEqual(h["Set-Cookie"].split(";")[0], code)
+            self.assertIsNone(self.call("GET", "/api/docs", headers={"Cookie": code})[1].get("Set-Cookie"))
+        finally:
+            appmain.MODE = old
+
+    def test_rejected_files_do_not_show_internals(self):
+        for data in (b"%PDF-1.7\nnot a pdf at all", b"plain text, no drawing"):
+            st, _h, body = self.call("POST", "/api/open", data, {"X-Filename": "x.pdf"})
+            self.assertEqual(st, 400)
+            err = json.loads(body)["error"]
+            self.assertNotIn("0x", err)
+            self.assertNotIn("/", err.replace("DXF / DWG", ""))
 
     def test_bad_inputs_do_not_crash(self):
         st, meta = self.upload(self.sample.read_bytes(), "a.pdf")

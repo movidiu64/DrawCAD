@@ -5,6 +5,9 @@ import { nextRev, revName, revOfName } from "../js/revision.js";
 test("next revision: numbers, letters, empty", () => {
   assert.equal(nextRev("1"), "2");
   assert.equal(nextRev("9"), "10");
+  assert.equal(nextRev("01"), "02");
+  assert.equal(nextRev("09"), "10");
+  assert.equal(nextRev("R99"), "R100");
   assert.equal(nextRev("A"), "B");
   assert.equal(nextRev("Z"), "AA");
   assert.equal(nextRev("b"), "c");

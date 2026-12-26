@@ -5,6 +5,7 @@ import * as api from "../api.js";
 import { nextRev } from "../revision.js";
 import { build, derive, hit, fmtNum, onBoxEdge } from "../annots.js";
 import * as dlg from "../dialogs.js";
+import { tr } from "../i18n.js";
 import { today, $, hashStr } from "./util.js";
 
 const UNSAVED_KEY = "drawcad.unsaved";
@@ -34,8 +35,24 @@ export class StateHistory {
     this.unsaved = this.unsaved || new Map();
     this.unsaved.set(id, json);
     this.keepUnsaved();
+    if (this.doc && this.doc.id === id) this.setSaveState("saving");
+    // one request at a time for a document: an older state must not reach the server after a newer one
+    this._sending = this._sending || new Map();
+    const run = this.saveDone(id).then(() => this.sendState(id, json));
+    this._sending.set(id, run);
+    const ok = await run;
+    if (this._sending.get(id) === run) this._sending.delete(id);
+    return ok;
+  }
+
+  /** Resolves when no save of this document is on its way. */
+  saveDone(id) {
+    return (this._sending && this._sending.get(id)) || Promise.resolve();
+  }
+
+  async sendState(id, json) {
+    if (this.unsaved.get(id) !== json) return true; // a newer state waits behind this one, or it was sent with a page change
     const cur = () => this.doc && this.doc.id === id;
-    if (cur()) this.setSaveState("saving");
     try {
       await api.saveState(id, json);
       if (this.unsaved.get(id) === json) this.unsaved.delete(id);
@@ -102,6 +119,12 @@ export class StateHistory {
 
   /** Every state not yet confirmed, sent again (the open document's as it is now). */
   retrySaves() {
+    if (this._pageBusy) {
+      // the page operation carries the state itself
+      clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => this.retrySaves(), 5000);
+      return;
+    }
     for (const [id, json] of [...(this.unsaved || new Map())]) {
       if (this.doc && this.doc.id === id) {
         if (this.saveTimer) continue; // its own timer sends the newest state
@@ -123,8 +146,13 @@ export class StateHistory {
     this.saveTimer = null;
     for (const [id, json] of out) {
       const blob = new Blob([JSON.stringify(json)], { type: "application/json" });
-      navigator.sendBeacon(`api/doc/${id}/state`, blob);
+      if (!navigator.sendBeacon(`api/doc/${id}/state`, blob)) {
+        // too large for a beacon (64 kB): kept in this browser, sent at the next start
+        this.unsaved = this.unsaved || new Map();
+        this.unsaved.set(id, json);
+      }
     }
+    this.keepUnsaved();
   }
 
   markExported() {
@@ -137,7 +165,9 @@ export class StateHistory {
 
   async closeDoc() {
     if (!this.doc) return;
+    await this.pageIdle();
     await this.flushSave();
+    if (!this.doc) return;
     if (this.unexported && this.annots.length) dlg.closeDialog(this);
     else this.doClose();
   }
@@ -223,14 +253,14 @@ export class StateHistory {
       case "ord":
         return `${a.axis === "y" ? "Y" : "X"}: ${((b && b.values) || []).map((v) => fmtNum(v, this.settings.sep || ",", 2)).join(" · ")}`.slice(0, 48);
       case "strike":
-        return a.newText ? `→ ${a.newText}` : "tăiată";
+        return a.newText ? `→ ${a.newText}` : tr("tăiată");
       case "rough":
         return a.val || "";
       case "revtab":
       case "bom":
-        return `${(a.rows || []).length} rânduri`;
+        return tr((a.rows || []).length === 1 ? "1 rând" : `${(a.rows || []).length} rânduri`);
       case "holes":
-        return `${(a.rows || []).length} găuri`;
+        return tr((a.rows || []).length === 1 ? "1 gaură" : `${(a.rows || []).length} găuri`);
       default:
         return "";
     }
