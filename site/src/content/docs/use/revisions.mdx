@@ -1,0 +1,44 @@
+---
+title: Revisions
+description: Strike a value, number the revision, keep the revision table, mark the changed area and compare two revisions.
+---
+
+import { Image } from 'astro:assets';
+import strike from '../../../assets/revision-en.webp';
+import compare from '../../../assets/compare-en.webp';
+
+## Change a value
+
+Press <kbd>S</kbd>, drag a rectangle over the old value and type the new one in the panel. The old value stays readable under the line, and the new one gets the triangle with the number of the revision.
+
+<Image src={strike} alt="40 struck through, with 42 and the triangle of revision 1" />
+
+If the new value covers something, drag it elsewhere.
+
+## The revision table
+
+Press <kbd>E</kbd> and click the top right corner of the title block. The rows come from the values you struck; the button **From struck dimensions** in the panel reads them again. The table can be saved as CSV.
+
+## The revision number
+
+A new document is at revision 1. The number goes into the name of the exported file (`_rev1`), into its properties, the title block and the QR code.
+
+After an export, the first change starts the next revision by itself. You set the number, or turn this off, in **Settings → Sheet and revisions**.
+
+## Show where it changed
+
+- **Revision cloud** (`REVCLOUD`): drag a rectangle around the area. **Cloud on an outline** (`RVCP`) follows the corners you click.
+- **Highlighter** (`HL`): green, yellow or pink, with the lines readable under it.
+- **Comment** (`CMT`): a note for whoever checks the drawing. It is not printed. In the exported PDF it is an ordinary PDF note, which Acrobat and other readers show.
+
+## Compare two revisions
+
+1. Open the new revision and type `CMP`, or choose **Compare revisions** in the Revision family.
+2. Choose the older one from your documents, or upload it.
+3. Press **Compare**.
+
+<Image src={compare} alt="The older end face in red and the new one in green, 2 mm further" />
+
+Red was removed, green was added, grey is the same in both. ◀ and ▶ go from one change to the next. **Side by side** and **Curtain** show the two sheets apart, and **PDF** saves the comparison.
+
+If the older one was exported at another scale or turned, tick **Align with two points** and click the same two points on both.

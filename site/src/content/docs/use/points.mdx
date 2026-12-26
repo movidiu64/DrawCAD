@@ -1,0 +1,57 @@
+---
+title: Precise points
+description: Snaps, tracking, typed coordinates and lengths, and the origin.
+---
+
+import { Image } from 'astro:assets';
+import snap from '../../../assets/snap-en.webp';
+
+## Snaps
+
+While a tool asks for a point, the cursor jumps to the nearest useful place of the drawing or of what you added. The label says which one it is.
+
+<Image src={snap} alt="The Endpoint snap on a corner of the section" />
+
+| Snap | Catches |
+|---|---|
+| Endpoint, Midpoint | Ends and middles of lines and arcs |
+| Center, Quadrant | Circles, arcs and fillets |
+| Intersection | Where lines, circles and arcs cross |
+| Apparent intersection | Where two lines would meet: the corner that a fillet or a chamfer took away |
+| Extension | A point on the continuation of a line. Rest on its end first |
+| Perpendicular, Tangent, Parallel | Against the previous point of the command |
+| Node | Points of the annotations you added |
+
+The arrow beside **Snap** at the bottom turns each one on or off. When several are under the cursor, <kbd>Tab</kbd> goes through them.
+
+| | |
+|---|---|
+| <kbd>F3</kbd> | Snap on or off |
+| <kbd>F8</kbd>, or hold <kbd>Shift</kbd> | Ortho: only horizontal and vertical |
+| <kbd>F10</kbd> | Polar: along 15° steps, or the step you choose |
+| <kbd>F11</kbd> | Tracking: in line with a point you rested on |
+| Hold <kbd>Alt</kbd> | No snap for this point |
+
+For a single pick, type the snap: `END`, `MID`, `CEN`, `INT`, `PER`, `TAN`, `NON` for none.
+
+## Typed lengths and angles
+
+After the first point of a line, a circle or a dimension, just type. `100` and <kbd>Enter</kbd> puts the next point 100 mm away, towards the cursor. <kbd>Tab</kbd> goes to the angle: `100` <kbd>Tab</kbd> `30` <kbd>Enter</kbd>.
+
+## Typed coordinates
+
+| You type | You get |
+|---|---|
+| `50,20` | The point X 50, Y 20 from the origin |
+| `@12.5,0` | 12.5 mm to the right of the last point |
+| `@20<45` | 20 mm away from the last point, at 45° |
+| `FROM` | An offset from a base point that you pick first |
+| `M2P` | The middle between the next two picks |
+
+Here the comma separates X from Y, so decimals take a point. Values are real millimetres, at the scale of the drawing. X goes to the right and Y goes up.
+
+The origin is the bottom left corner of the page. `UCS` moves it to a point of the part, such as a datum corner. The mark is only on the screen; it is never exported.
+
+## Measure
+
+<kbd>M</kbd> gives the distance and the angle between two points, and adds nothing to the drawing. `A` in the command line changes it to area and perimeter.

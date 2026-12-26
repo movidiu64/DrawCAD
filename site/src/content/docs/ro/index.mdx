@@ -1,0 +1,57 @@
+---
+title: DrawCAD, cote și revizii pe un desen PDF
+description: Adaugă cote, ajustaje ISO 286, GD&T și revizii pe un desen tehnic, direct pe PDF sau pe scanare. Gratuit, cu codul deschis, pe serverul tău sau pe Windows.
+template: splash
+hero:
+  title: Termină desenul pe PDF-ul primit
+  tagline: DrawCAD adaugă cote, toleranțe, GD&T și revizii pe un PDF, o scanare, un DXF sau un DWG, cu snap-urile și comenzile știute din AutoCAD. Gratuit, cu codul deschis, în browser sau pe Windows.
+  actions:
+    - text: Instalează DrawCAD
+      link: ./start/install/
+      icon: right-arrow
+    - text: Primul desen
+      link: ./start/first-drawing/
+      variant: secondary
+---
+
+import { Image } from 'astro:assets';
+import window from '../../../assets/window-ro.webp';
+import snap from '../../../assets/snap-ro.webp';
+import compare from '../../../assets/compare-ro.webp';
+import scan from '../../../assets/scan-ro.webp';
+
+:::note[Fișierul deschis nu se modifică niciodată]
+Ce adaugi se păstrează separat și ajunge în PDF sau în DXF doar la export. Dacă redeschizi acel PDF în DrawCAD, cotele tale se pot edita în continuare.
+:::
+
+## Prinzi colțul, nu un punct de lângă el
+
+Cursorul găsește capetele, mijloacele, centrele și intersecțiile liniilor din PDF, așa că o cotă măsoară chiar desenul. Alegi uneltele din bara din stânga sau scrii `DLI`, `DDI`, `L`, `TR`, ca până acum. [Mai mult despre puncte precise](./use/points/)
+
+<Image src={snap} alt="Cursorul ținut pe un colț al secțiunii, cu eticheta Capăt și ce cere comanda lângă el" />
+
+## Scrii H7, primești limitele
+
+Scrii ajustajul, iar abaterile vin din tabelele ISO 286. Cadrele GD&T, bazele și rugozitatea folosesc semnele ISO și rămân legate de elementul pe care le pui. [Cote](./use/dimensions/) și [toleranțe](./use/tolerances/)
+
+<Image src={window} alt="Fereastra DrawCAD cu o flanșă cotată; panoul din dreapta arată limitele alezajului 30 H7" />
+
+## Vezi ce s-a schimbat între două revizii
+
+Pui PDF-ul vechi peste cel nou: roșu a fost scos, verde a fost adăugat. Tai o valoare, o scrii pe cea nouă, iar triunghiul și tabelul de revizii vin după ea. [Mai mult despre revizii](./use/revisions/)
+
+<Image src={compare} alt="Două revizii ale unei flanșe suprapuse: fața din capăt s-a mutat, cea veche e roșie și cea nouă verde" />
+
+## Ajunge și o scanare
+
+Dai lungimea unei cote cunoscute și măsori restul după ea. Textul poate fi recunoscut, iar o foaie scanată poate fi exportată ca DXF, ca punct de plecare pentru CAD. [Mai mult despre scanări](./use/scans/)
+
+<Image src={scan} alt="O scanare gri a flanșei, cu două diametre noi, albastre" />
+
+## DXF și DWG, fără licență CAD
+
+Le deschizi, le salvezi ca PDF, le adnotezi și le salvezi înapoi ca DXF, cu entitățile originale neatinse. [Mai mult despre DXF și DWG](./use/dxf-dwg/)
+
+## Pe calculatorul tău
+
+Îl rulezi cu Docker pe un server, acasă sau la serviciu, și îl deschizi din orice browser, sau instalezi aplicația de Windows, care merge și fără internet. Desenele nu sunt trimise în altă parte. [Instalare](./start/install/)

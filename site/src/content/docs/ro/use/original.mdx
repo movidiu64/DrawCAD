@@ -1,0 +1,34 @@
+---
+title: Modifică originalul
+description: Acoperi sau ștergi părți din PDF, tipărești culorile pale cu negru și ce rămâne în fișier.
+---
+
+import { Image } from 'astro:assets';
+import del from '../../../../assets/delete-ro.webp';
+
+## Șterge sau acoperă
+
+Apasă <kbd>X</kbd> și trage peste zonă. Fereastra arată ce e înăuntru, cu o imagine înainte și una după.
+
+<Image src={del} alt="Fereastra de ștergere: înainte și după, obiectele găsite și cele patru feluri de a le scoate" />
+
+- **Acoperă zona**: un dreptunghi alb deasupra, sau de culoarea hârtiei. Din fișier nu se scoate nimic. E varianta pentru scanări.
+- **Selecție pe obiecte**: scoate exact liniile și textele bifate.
+- **Doar textul**: scoate valoarea și lasă linia de cotă, ca să poți scrie altă valoare pe ea.
+- **Tot din zonă**: scoate ce e înăuntru și taie liniile care trec prin zonă exact la margine.
+
+Indicatorul e de multe ori un singur bloc în PDF. Astfel de obiecte se pot doar acoperi.
+
+:::caution[Înainte să îl trimiți]
+PDF-ul exportat ia cu el și originalul, ca să îl poți edita din nou. Ce ai șters e deci încă în fișier. Dacă cel care îl primește nu trebuie să găsească acele date, debifează **Atașează stratul editabil** la export.
+:::
+
+## Culori pale
+
+Liniile verzi sau galbene ies slab la tipărire. În fila **Straturi** bifează **Linii și text negre, pe tot desenul**: totul devine negru, și blocurile, iar albul rămâne alb. Scanările pot deveni alb-negru.
+
+Pentru câteva linii folosește **Înnegrește** (`INK`), din familia Revizie.
+
+## Mărimea foii
+
+O poză se deschide de multe ori pe o foaie uriașă, pe care cotele par minuscule. Alege A4 până la A0 la **Pagini**. Cotele rămân la locul lor și măsoară la fel.

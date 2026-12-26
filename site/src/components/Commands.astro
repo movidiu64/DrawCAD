@@ -1,0 +1,31 @@
+---
+// The commands of the app, by family (src/data/commands.json is written by sync.mjs).
+import groups from '../data/commands.json';
+
+const lang = Astro.locals.starlightRoute.lang === 'ro' ? 'ro' : 'en';
+const head = lang === 'ro' ? ['Unealtă', 'Tastă', 'Comandă'] : ['Tool', 'Key', 'Command'];
+---
+
+{groups.map(({ name, rows }) => (
+  <table>
+    <caption>{name[lang]}</caption>
+    <thead><tr>{head.map((h) => <th>{h}</th>)}</tr></thead>
+    <tbody>
+      {rows.map((r) => (
+        <tr>
+          <td>{r.name[lang]}</td>
+          <td>{r.key && <kbd>{r.key}</kbd>}</td>
+          <td>{r.aliases.map((a, i) => <>{i > 0 && ' '}<code>{a}</code></>)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+))}
+
+<style>
+  table { display: table; width: 100%; table-layout: fixed; }
+  caption { padding-block: 1rem 0.25rem; text-align: start; font-size: var(--sl-text-lg); font-weight: 600; color: var(--sl-color-white); }
+  th:nth-child(1) { width: 38%; }
+  th:nth-child(2) { width: 14%; }
+  td { overflow-wrap: anywhere; }
+</style>

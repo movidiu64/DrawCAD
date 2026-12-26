@@ -1,0 +1,38 @@
+---
+title: GD&T and roughness
+description: Tolerance frames after ISO 1101, datums and surface roughness.
+---
+
+import { Image } from 'astro:assets';
+import gdt from '../../../assets/panel-gdt-en.webp';
+
+## Datums
+
+Press <kbd>B</kbd>, click the feature, then the place of the box. The letters go on by themselves: A, B, C.
+
+What you click decides the meaning, as on any ISO drawing:
+
+- on the **outline**, the datum is the surface;
+- on the **dimension line** of a diameter, it is the axis;
+- on the edge of a **tolerance frame**, it hangs from the frame.
+
+## Tolerance frames
+
+Press <kbd>G</kbd>, click the tip of the arrow, then the place of the frame. The same rule applies: the arrow on a dimension line means the axis, on the outline the surface.
+
+<Image src={gdt} class="panel" alt="The panel of a perpendicularity tolerance of Ø0.05 to datum A" />
+
+In the panel choose:
+
+- one of the 14 characteristics of ISO 1101;
+- the value, and **Ø** for a cylindrical zone, where the characteristic can have one;
+- the modifiers Ⓜ Ⓛ Ⓟ Ⓕ and CZ;
+- up to three datums. The panel says when the characteristic needs one.
+
+The next frame starts with the values of the last one. Drag the handle at the elbow of the leader to bend it another way.
+
+## Surface roughness
+
+Press <kbd>Q</kbd> and click the surface. A second click in the same place puts the symbol straight on it; a click elsewhere adds a leader.
+
+The panel has the kind (any process, material removed, or not removed), the usual Ra values, a field for any other parameter, and the process.

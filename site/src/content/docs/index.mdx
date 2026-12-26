@@ -1,0 +1,57 @@
+---
+title: DrawCAD, dimensions and revisions on a PDF drawing
+description: Add dimensions, ISO 286 fits, GD&T and revisions to a technical drawing, right on the PDF or the scan. Free, open source, on your own server or on Windows.
+template: splash
+hero:
+  title: Finish the drawing on the PDF you were sent
+  tagline: DrawCAD adds dimensions, tolerances, GD&T and revisions to a PDF, a scan, a DXF or a DWG, with the snaps and commands you know from AutoCAD. Free and open source, in your browser or on Windows.
+  actions:
+    - text: Install DrawCAD
+      link: ./start/install/
+      icon: right-arrow
+    - text: Your first drawing
+      link: ./start/first-drawing/
+      variant: secondary
+---
+
+import { Image } from 'astro:assets';
+import window from '../../assets/window-en.webp';
+import snap from '../../assets/snap-en.webp';
+import compare from '../../assets/compare-en.webp';
+import scan from '../../assets/scan-en.webp';
+
+:::note[The file you open is never changed]
+What you add is kept beside it and goes into the PDF or the DXF only when you export. Reopen that PDF in DrawCAD and your dimensions can still be edited.
+:::
+
+## Click the corner, not somewhere near it
+
+The cursor finds the ends, middles, centers and crossings of the lines in the PDF, so a dimension measures the drawing itself. Pick tools from the rail, or type `DLI`, `DDI`, `L`, `TR` as you always did. [More about precise points](./use/points/)
+
+<Image src={snap} alt="The cursor held on a corner of the section, with the Endpoint label and the prompt of the command beside it" />
+
+## Write H7, get the limits
+
+Type a fit and its deviations come from the ISO 286 tables. GD&T frames, datums and surface roughness follow the ISO signs, and they stay attached to what you draw them on. [Dimensions](./use/dimensions/) and [tolerances](./use/tolerances/)
+
+<Image src={window} alt="The DrawCAD window with a dimensioned flange; the panel on the right shows the limits of a 30 H7 bore" />
+
+## See what changed between two revisions
+
+Lay the older PDF over the new one: red was removed, green was added. Strike a value, write the new one, and the revision triangle and table follow. [More about revisions](./use/revisions/)
+
+<Image src={compare} alt="Two revisions of a flange over each other: the end face moved, the old one in red and the new one in green" />
+
+## A scan is enough
+
+Give the length of one known dimension and measure the rest from it. Text can be recognized, and a scanned sheet can be exported as DXF, as a starting point for CAD. [More about scans](./use/scans/)
+
+<Image src={scan} alt="A grey scan of the flange with two new diameters in blue" />
+
+## DXF and DWG, without a CAD license
+
+Open them, print them to PDF, annotate them, and save them back as DXF with the original entities untouched. [More about DXF and DWG](./use/dxf-dwg/)
+
+## On your own computer
+
+Run it with Docker on a server at home or at work and open it from any browser, or install the Windows app, which works offline. Your drawings are not sent anywhere else. [Install](./start/install/)

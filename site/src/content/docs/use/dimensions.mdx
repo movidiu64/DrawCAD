@@ -1,0 +1,45 @@
+---
+title: Dimensions
+description: Linear, diameter, radius, angle, chain, baseline and ordinate dimensions, ISO 286 fits, ISO 2768 and the hole table.
+---
+
+import { Image } from 'astro:assets';
+import fit from '../../../assets/panel-fit-en.webp';
+
+## The usual ones
+
+| Tool | Key | Click |
+|---|---|---|
+| Linear | <kbd>D</kbd> | Two points, then the place of the line. Move sideways for a vertical dimension |
+| Aligned | <kbd>A</kbd> | The same, parallel to the two points |
+| Diameter | <kbd>O</kbd> | Two opposite edges in a side view or a section, then the place |
+| Circle diameter | `DDI` | The center, a point on the circle, then the text |
+| Radius | <kbd>R</kbd> | The center, a point on the arc, then the text |
+| Angle | <kbd>U</kbd> | The corner, a point on each side, then the arc |
+| Chamfer | <kbd>C</kbd> | The chamfered edge, then the text |
+
+The value is measured from the drawing. Type another one in **Nominal** when the drawing is not exact, or a whole text in **Override text**, such as `4× M8 ↧12`. The buttons under it have the signs for diameter, counterbore, countersink and depth.
+
+To move the text, drag its white circle. **Automatic text** puts it back.
+
+## Many at once
+
+- **Chain** (`DCO`) and **Baseline** (`DBA`): click all the points one after another, press <kbd>Enter</kbd>, then place the row. To go on from a dimension that is already there, select it and choose **Chain from here** or **Baseline from here**.
+- **Ordinate** (`DOR`): click the zero, then the points, then <kbd>Enter</kbd>. Place the row above or below for X, to the side for Y.
+- **Hole table** (`HT`): takes X and Y from the ordinate dimensions of the page and Ø from the circles, and numbers the holes. It can be saved as CSV for a spreadsheet.
+
+## Tolerances of a size
+
+<Image src={fit} class="panel" alt="The panel of a 30 H7 bore, with its deviations and limits" />
+
+Under **Tolerance** in the panel choose:
+
+- **±**, one value for both sides;
+- **Deviations**, an upper and a lower one;
+- **ISO 286**, a fit such as `H7` or `k6`. A capital letter is a hole and a small one a shaft. The deviations and the limits are calculated, for sizes up to 500 mm. You choose if the drawing shows the symbol only, the symbol with the deviations, or the symbol with the limits.
+
+When many dimensions get the same tolerance, set it above the drawing while a dimension tool is active: new dimensions take it by themselves.
+
+## General tolerances
+
+Choose the ISO 2768 class of the document in **Settings → Sheet and revisions**. Every dimension without a tolerance of its own then shows in the panel what the class allows, and **Write on the dimension** puts it on the drawing.

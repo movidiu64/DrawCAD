@@ -1,0 +1,38 @@
+---
+title: GD&T și rugozitate
+description: Cadre de toleranță după ISO 1101, baze de referință și rugozitatea suprafețelor.
+---
+
+import { Image } from 'astro:assets';
+import gdt from '../../../../assets/panel-gdt-ro.webp';
+
+## Baze de referință
+
+Apasă <kbd>B</kbd>, dă clic pe element, apoi pe locul casetei. Literele merg singure mai departe: A, B, C.
+
+Locul în care dai clic hotărăște sensul, ca pe orice desen ISO:
+
+- pe **contur**, baza e suprafața;
+- pe **linia de cotă** a unui diametru, baza e axa;
+- pe marginea unui **cadru de toleranță**, baza e legată de cadru.
+
+## Cadre de toleranță
+
+Apasă <kbd>G</kbd>, dă clic unde vine vârful săgeții, apoi pe locul cadrului. Regula e aceeași: săgeata pe linia de cotă înseamnă axa, pe contur înseamnă suprafața.
+
+<Image src={gdt} class="panel" alt="Panoul unei toleranțe de perpendicularitate de Ø0,05 față de baza A" />
+
+În panou alegi:
+
+- una dintre cele 14 caracteristici din ISO 1101;
+- valoarea, și **Ø** pentru o zonă cilindrică, acolo unde caracteristica o permite;
+- modificatorii Ⓜ Ⓛ Ⓟ Ⓕ și CZ;
+- până la trei baze. Panoul spune când caracteristica are nevoie de una.
+
+Cadrul următor pornește cu valorile celui dinainte. Trage de punctul din cotul liniei de indicație ca să o îndoi altfel.
+
+## Rugozitate
+
+Apasă <kbd>Q</kbd> și dă clic pe suprafață. Al doilea clic în același loc pune simbolul direct pe ea, iar în altă parte adaugă o linie de indicație.
+
+În panou sunt felul prelucrării (oricare, cu îndepărtare de material sau fără), valorile Ra obișnuite, un câmp pentru orice alt parametru și procedeul.

@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.astro/
+# Written by sync.mjs from ../frontend/js
+src/data/

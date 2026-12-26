@@ -1,0 +1,44 @@
+---
+title: Revizii
+description: Tai o valoare, numerotezi revizia, ții tabelul de revizii, marchezi zona schimbată și compari două revizii.
+---
+
+import { Image } from 'astro:assets';
+import strike from '../../../../assets/revision-ro.webp';
+import compare from '../../../../assets/compare-ro.webp';
+
+## Schimbă o valoare
+
+Apasă <kbd>S</kbd>, trage un dreptunghi peste valoarea veche și scrie-o pe cea nouă în panou. Valoarea veche rămâne lizibilă sub linie, iar cea nouă primește triunghiul cu numărul reviziei.
+
+<Image src={strike} alt="40 tăiat, cu 42 și triunghiul reviziei 1" />
+
+Dacă valoarea nouă acoperă ceva, trage-o în alt loc.
+
+## Tabelul de revizii
+
+Apasă <kbd>E</kbd> și dă clic pe colțul din dreapta sus al indicatorului. Rândurile vin din valorile tăiate, iar butonul **Din cotele tăiate** din panou le citește din nou. Tabelul se poate salva ca CSV.
+
+## Numărul reviziei
+
+Un document nou e la revizia 1. Numărul ajunge în numele fișierului exportat (`_rev1`), în proprietățile lui, în indicator și în codul QR.
+
+După un export, prima modificare începe singură revizia următoare. Numărul îl schimbi, sau oprești trecerea automată, la **Setări → Foaie și revizii**.
+
+## Arată unde s-a schimbat
+
+- **Nor de revizie** (`REVCLOUD`): tragi un dreptunghi în jurul zonei. **Nor pe contur** (`RVCP`) urmează colțurile pe care dai clic.
+- **Marker** (`HL`): verde, galben sau roz, cu liniile lizibile sub el.
+- **Comentariu** (`CMT`): o notă pentru cine verifică desenul. Nu se tipărește. În PDF-ul exportat e o notă PDF obișnuită, pe care o arată Acrobat și alte programe.
+
+## Compară două revizii
+
+1. Deschide revizia nouă și scrie `CMP`, sau alege **Compară revizii** din familia Revizie.
+2. Alege-o pe cea veche dintre documentele tale sau încarc-o.
+3. Apasă **Compară**.
+
+<Image src={compare} alt="Fața veche din capăt cu roșu și cea nouă cu verde, cu 2 mm mai departe" />
+
+Roșu a fost scos, verde a fost adăugat, gri e la fel în amândouă. ◀ și ▶ trec de la o modificare la alta. **Alăturat** și **Cortină** arată foile separat, iar **PDF** salvează comparația.
+
+Dacă cea veche a fost exportată la altă scară sau rotită, bifează **Aliniază cu două puncte** și dă clic pe aceleași două puncte în amândouă.

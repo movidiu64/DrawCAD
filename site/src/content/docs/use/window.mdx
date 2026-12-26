@@ -1,0 +1,54 @@
+---
+title: The window
+description: Mouse, touch, documents in tabs, the panels, and how to find a tool.
+---
+
+import { Image } from 'astro:assets';
+import rail from '../../../assets/rail-en.webp';
+
+## The mouse
+
+| | |
+|---|---|
+| Wheel | Zoom at the cursor |
+| Drag with the wheel pressed, or <kbd>Space</kbd> + drag | Move the sheet |
+| Click | Place a point, or select an annotation |
+| Drag over an empty place, to the right | Select what is entirely inside |
+| Drag over an empty place, to the left | Select everything it touches |
+| <kbd>Shift</kbd> + click | Add to the selection, or remove from it |
+| Right click | Finish or cancel, as <kbd>Esc</kbd> |
+| Hold the right button | Menu with your favorite commands |
+
+On a tablet or a phone, two fingers zoom and move the sheet. The point is placed when you lift your finger, so you can slide it onto the corner first. A long press opens the menu of favorites.
+
+## Find a tool
+
+The button of a family takes the tool you used last and opens the list of the others, each with its command and its key.
+
+<Image src={rail} alt="The list of the Dimensions family: linear, aligned, diameter and the others, with their commands and keys" />
+
+- <kbd>Ctrl</kbd> + <kbd>K</kbd> finds any command by its name, by its AutoCAD alias or by what it does.
+- <kbd>?</kbd> or <kbd>F1</kbd> shows all the keys on one sheet.
+- The [list of commands](../../reference/commands/) is in this guide too.
+
+## Several drawings
+
+Each drawing opens in its own tab, up to eight. Every tab keeps its page, its zoom and its undo steps. Closing a tab does not delete the drawing: you find it in **Recent** on the first page.
+
+Changes are saved as you work. The state is shown beside the name of the document.
+
+## The panel
+
+- **Properties**: the selected annotation. A double click on an annotation puts the cursor straight in its value.
+- **Layers**: what is shown, the scale of the drawing, and how the original is printed.
+- **Annotations**: the list of the page, with a filter. A click goes to the annotation.
+
+<kbd>Ctrl</kbd> + <kbd>0</kbd> hides the panels when you want the whole screen for the drawing.
+
+## Pages
+
+The arrows beside the page number turn the page by 90°. The button next to them opens **Pages**, where you change the order, delete pages or change the sheet size. Dimensions turn with the page and measure the same. All of it can be undone.
+
+## Settings
+
+**Dimension style** has the text height, the arrows and the decimal separator of this document. Tick **Use this style as the default for new documents** to keep them. **Interface** has the language (English or Romanian) and the theme (dark, light or as the system). The language of the texts on the drawing is set apart, in **Sheet and revisions**.

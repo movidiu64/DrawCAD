@@ -1,0 +1,34 @@
+---
+title: Change the original
+description: Cover or delete parts of the PDF, print pale colors in black, and what stays in the file.
+---
+
+import { Image } from 'astro:assets';
+import del from '../../../assets/delete-en.webp';
+
+## Delete or cover
+
+Press <kbd>X</kbd> and drag over the area. The window shows what is inside, with a picture before and after.
+
+<Image src={del} alt="The delete window: before and after, the objects found and the four ways to remove them" />
+
+- **Cover area**: a white rectangle on top, or in the color of the paper. Nothing is removed from the file. This is the one for scans.
+- **Select objects**: removes exactly the lines and texts you tick.
+- **Text only**: removes the value and leaves the dimension line, so that you can write another value on it.
+- **Everything in area**: removes what is inside and cuts the lines that pass through, exactly at the edge.
+
+Title blocks are often one block inside the PDF. Such objects can only be covered.
+
+:::caution[Before you send it]
+The exported PDF carries the original with it, so that you can edit it again. What you deleted is therefore still in the file. If the person who gets it must not find it, untick **Attach the editable layer** when you export.
+:::
+
+## Pale colors
+
+Green or yellow lines print badly. In the **Layers** tab tick **Black lines and text, whole drawing**: everything becomes black, blocks included, and white stays white. Scans can become black and white.
+
+For a few lines only, use **Blacken** (`INK`) in the Revision family.
+
+## Sheet size
+
+A photo often opens on a huge sheet, on which dimensions look tiny. Choose A4 to A0 in **Pages**. The dimensions stay in place and measure the same.
