@@ -108,7 +108,7 @@ The same app, without a server and without Docker. It runs on the computer, in i
 - the full browser test against the server inside the executable;
 - the installer, with Inno Setup.
 
-The result can be downloaded from the run page (Artifacts). A `v1.2.3` tag, or a release created on GitHub (which pushes that tag), attaches the installer and the ZIP to the release. To attach them again to an existing release: **Actions → Desktop Windows → Run workflow**, with the tag (`v1.2.3`).
+The result can be downloaded from the run page (Artifacts). A new version is published by itself: when `VERSION` on `main` is a plain version (`1.2.3`) with a section in `CHANGELOG.md` and all the tests pass, `.github/workflows/release.yml` creates the `v1.2.3` tag, the Docker image and the release with the installer and the ZIP. A `v1.2.3` tag pushed by hand, or a release created on GitHub (which pushes that tag), does the same. To attach them again to an existing release: **Actions → Desktop Windows → Run workflow**, with the tag (`v1.2.3`).
 
 **Update:** run the new version's installer over the old one. Documents and settings are kept.
 

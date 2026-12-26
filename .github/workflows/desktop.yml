@@ -1,10 +1,11 @@
 name: Desktop Windows
 
 # Desktop app: PyInstaller + Tesseract (Romanian, English) + Inno Setup installer.
-# Every push to main builds and tests it. A v* tag (also the one GitHub creates when a release is
-# published from the web page) attaches the installer and the ZIP to that tag's release, creating
-# the release if it does not exist. Only the tag push triggers it: listening to `release` too ran
-# two builds for one release, and the second one failed.
+# Every push to main builds and tests it. A new version is published from release.yml, which runs this
+# for the new tag: the release is created with the installer, the ZIP and the text from CHANGELOG.md.
+# A v* tag pushed by hand (also the one GitHub creates when a release is published from the web page)
+# does the same, or attaches the files to the release that exists. Only the tag push triggers it:
+# listening to `release` too ran two builds for one release, and the second one failed.
 # To (re)attach the files to an existing release: Actions → Desktop Windows → Run workflow, tag = v1.2.3.
 on:
   push:
@@ -207,8 +208,11 @@ jobs:
             gh release upload $tag $files --clobber --repo "${{ github.repository }}"
           } else {
             # a tag like v1.1.0-rc.1 makes a pre-release, never the "Latest" one
-          $pre = @(); if ($tag -match "-") { $pre = @("--prerelease") }
-          gh release create $tag $files @pre --repo "${{ github.repository }}" `
-              --title "DrawCAD ${{ steps.ver.outputs.version }}" --notes "Installer for Windows 10/11 (64-bit) and the portable version (ZIP). The installer is not code-signed: if SmartScreen shows 'Windows protected your PC', click More info, then Run anyway."
+            $pre = @(); if ($tag -match "-") { $pre = @("--prerelease") }
+            # the version's section in CHANGELOG.md; a version without one (a pre-release) gets only the note about the installer
+            $notes = Join-Path $env:RUNNER_TEMP "notes.md"
+            python tools/release_notes.py "${{ steps.ver.outputs.version }}" $notes
+            if ($LASTEXITCODE -ne 0) { Set-Content $notes "Installer for Windows 10/11 (64-bit) and the portable version (ZIP). The installer is not code-signed: if SmartScreen shows 'Windows protected your PC', click More info, then Run anyway." }
+            gh release create $tag $files @pre --repo "${{ github.repository }}" --title "DrawCAD ${{ steps.ver.outputs.version }}" --notes-file $notes
           }
           if ($LASTEXITCODE -ne 0) { Write-Host "::error::Could not attach the files to release $tag"; exit 1 }
