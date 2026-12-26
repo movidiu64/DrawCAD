@@ -1,0 +1,48 @@
+name: Release
+
+# Publishes a version by itself: when a commit on main with a plain VERSION (1.5.1, not 1.5.1-dev.1) and a
+# section for it in CHANGELOG.md has passed both CI and Desktop Windows, it gets the tag v1.5.1 and the two
+# workflows run again for that tag: CI publishes the Docker image, Desktop Windows creates the release with
+# the installer, so a release never shows up without its files. A version that has a tag is left alone.
+# A tag made with GITHUB_TOKEN starts no other workflow, hence the explicit runs.
+on:
+  workflow_run:
+    workflows: ["CI", "Desktop Windows"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: release # both workflows can end at the same moment
+
+jobs:
+  release:
+    # a fork's pull request from its own "main" also matches the branch: only pushes to this repository count
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Tag the version and start its builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          v="$(cat VERSION)"
+          tag="v$v"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::notice::$v is not a release"; exit 0; fi
+          if [ -n "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")" ]; then
+            echo "::notice::$tag exists already"; exit 0
+          fi
+          if ! python3 tools/release_notes.py "$v" > /dev/null; then echo "::notice::no notes for $v, not released"; exit 0; fi
+          for wf in ci.yml desktop.yml; do
+            res="$(gh api "repos/$GH_REPO/actions/workflows/$wf/runs?head_sha=$SHA&branch=main&event=push" --jq '.workflow_runs[0].conclusion // "running"')"
+            if [ "$res" != success ]; then echo "::notice::$wf on this commit: $res, not released yet"; exit 0; fi
+          done
+          gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$tag" -f "sha=$SHA" --jq .ref
+          for wf in ci.yml desktop.yml; do gh workflow run "$wf" --ref "$tag" -f "tag=$tag"; done
+          echo "::notice::$tag created, its builds started"

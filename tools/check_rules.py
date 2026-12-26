@@ -12,6 +12,7 @@
    description that says "Use when…"; CLAUDE.md lists every skill.
 5. Deploy: unraid/drawcad.xml and compose.yaml only set variables the backend reads; the Unraid
    template maps port 8080 and /data.
+6. Release: a plain VERSION (without -dev) has a section in CHANGELOG.md, the text of its release.
 
 Anything that must break a rule goes in EXCEPTIONS below, with the reason on the same line.
 
@@ -27,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FRONT = ROOT / "frontend"
 sys.path.insert(0, str(ROOT / "tools"))
 import i18n_extract  # noqa: E402
+import release_notes  # noqa: E402
 
 HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 
@@ -309,6 +311,15 @@ def check_deploy():
     return out
 
 
+def check_release():
+    v = (ROOT / "VERSION").read_text("utf-8").strip()
+    if not re.fullmatch(r"\d+\.\d+\.\d+(-dev\.\d+)?", v):
+        return [f"VERSION: {v!r} is neither 1.2.3 nor 1.2.3-dev.4"]
+    if "-" not in v and release_notes.notes((ROOT / "CHANGELOG.md").read_text("utf-8"), v) is None:
+        return [f"CHANGELOG.md: no text for {v}, which is published from main once the tests pass"]
+    return []
+
+
 def main():
     checks = [
         ("colors", check_colors),
@@ -316,6 +327,7 @@ def main():
         ("overlays", check_overlays),
         ("skills", check_skills),
         ("deploy", check_deploy),
+        ("release", check_release),
     ]
     bad = 0
     for name, fn in checks:

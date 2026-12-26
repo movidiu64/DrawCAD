@@ -16,7 +16,7 @@ exported as vector PDF or DXF. License: **AGPL-3.0** (see `LICENSE`); keep new d
 ## Tests (run before every commit)
 
 ```bash
-python tools/check_rules.py                               # project rules (colors, i18n, overlays)
+python tools/check_rules.py                               # project rules (colors, i18n, overlays, release)
 cd backend && python -m unittest discover -s tests        # API + security tests
 cd frontend && npm test                                   # ISO 286, geometry, commands, pages
 # with a server running (DRAWCAD_DATA=./data uvicorn app.main:app --port 8765, from backend/):
@@ -27,7 +27,9 @@ python tools/security_smoke.py http://127.0.0.1:8765      # crafted files, CSP, 
 ## Version
 
 `VERSION` holds the version being developed (`1.3.0-dev.N`). Bump `N` with every push to a development
-branch, and set it to the plain version (`1.3.0`) in the commit that is tagged for a release. Settings shows
+branch. **A plain version (`1.3.0`) on `main` is published by itself** once CI and Desktop Windows pass
+(`.github/workflows/release.yml`: tag, Docker image, release with the Windows files), so set it only when the
+owner asked for the release, together with its section in `CHANGELOG.md` (the release text). Settings shows
 it: the release tag in CI images, `VERSION` + build time in images built from source (git stacks), and
 `VERSION (commit)` when run from a checkout.
 
