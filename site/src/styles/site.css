@@ -1,0 +1,73 @@
+/* The colours of the app (frontend/css/app.css): its panels, its amber accent. */
+:root {
+  --sl-font: 'Barlow', 'Segoe UI', sans-serif;
+  --sl-font-mono: 'JetBrains Mono Variable', Consolas, monospace;
+  --sl-text-body: 1.0625rem;
+  --sl-content-width: 47rem;
+
+  --app-canvas: #2b3038;
+  --app-panel: #1d2127;
+  --app-line: #3a414b;
+  --app-text: #e8eaed;
+  --app-dim: #a3acb7;
+  --app-accent: #f2a93b;
+  --app-ink: #15181c;
+
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #e8eaed;
+  --sl-color-gray-2: #c3cad3;
+  --sl-color-gray-3: #a3acb7;
+  --sl-color-gray-4: #5f6873;
+  --sl-color-gray-5: #3a414b;
+  --sl-color-gray-6: #22262d;
+  --sl-color-black: #15181c;
+  --sl-color-bg-nav: #1d2127;
+  --sl-color-bg-sidebar: #1d2127;
+  --sl-color-hairline: #323840;
+  --sl-color-accent-low: #3d2c12;
+  --sl-color-accent: #b0741a;
+  --sl-color-accent-high: #f7c06a;
+}
+:root[data-theme='light'] {
+  --sl-color-white: #14171b;
+  --sl-color-gray-1: #1b1f24;
+  --sl-color-gray-2: #353c45;
+  --sl-color-gray-3: #59626e;
+  --sl-color-gray-4: #8a929c;
+  --sl-color-gray-5: #c3c9d1;
+  --sl-color-gray-6: #e9ecf0;
+  --sl-color-gray-7: #f6f7f9;
+  --sl-color-black: #ffffff;
+  --sl-color-bg-nav: #ffffff;
+  --sl-color-bg-sidebar: #f6f7f9;
+  --sl-color-hairline: #d5dae0;
+  --sl-color-accent-low: #fbefdc;
+  --sl-color-accent: #9c5a00;
+  --sl-color-accent-high: #6b3d00;
+}
+
+h1, h2, h3, h4 { text-wrap: balance; }
+.sl-markdown-content h2 { font-size: var(--sl-text-2xl); }
+.sl-markdown-content h3 { font-size: var(--sl-text-xl); }
+
+/* Pictures of the app are dark in both themes. */
+.sl-markdown-content p > img,
+.sl-markdown-content > img { display: block; border-radius: 8px; border: 1px solid var(--app-line); }
+.sl-markdown-content img.panel { max-width: min(100%, 20rem); }
+.sl-markdown-content kbd {
+  padding: 0.05em 0.45em;
+  border: 1px solid var(--sl-color-gray-5);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: 0.85em var(--sl-font-mono);
+  white-space: nowrap;
+}
+.sl-markdown-content table { font-size: var(--sl-text-sm); }
+.sl-markdown-content table td { vertical-align: top; }
+
+/* Notes in the grey of the panels, so that the amber stays the only accent. */
+.starlight-aside--note {
+  --sl-color-asides-text-accent: var(--sl-color-text-accent);
+  --sl-color-asides-border: var(--sl-color-accent);
+  background-color: var(--sl-color-gray-6);
+}

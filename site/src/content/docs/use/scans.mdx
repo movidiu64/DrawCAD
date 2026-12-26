@@ -1,0 +1,43 @@
+---
+title: Scans and photos
+description: Set the scale from a known dimension, snap on a scan, recognize text and turn a scan into DXF.
+---
+
+import { Image } from 'astro:assets';
+import scan from '../../../assets/scan-en.webp';
+import calibrate from '../../../assets/calibrate-en.webp';
+
+DrawCAD opens PNG, JPG and TIFF images, and PDFs that hold a scan.
+
+<Image src={scan} alt="A scan with two new diameters added" />
+
+## Set the scale
+
+1. Press <kbd>K</kbd> and click the two ends of a dimension you know. Choose a long one: the error of a click matters less.
+2. Type its real value.
+
+<Image src={calibrate} alt="The Calibrate window asks for the real value of the distance that was clicked" />
+
+From now on everything measures in real millimetres. The same works for a PDF that is not at 1:1. If you know the scale, type it in **Layers → Drawing scale**.
+
+:::caution
+A size measured on a scan is an estimate. Paper stretches, scanners are not exact, and the drawing itself may not be to scale. Ask when the dimension matters.
+:::
+
+## Snap on a scan
+
+A scan has no lines for the cursor to catch. In the menu beside **Snap**, turn on snap for scans, and DrawCAD finds lines and circles in the image. The first time this can take up to a minute. The points are approximate, so check the ones that matter.
+
+## Recognize the text
+
+Press <kbd>Ctrl</kbd> + <kbd>F</kbd> and choose **Recognize page**. It takes a few seconds to half a minute. After that you can:
+
+- search the drawing: `ø25` also finds `Ø 25`;
+- copy the text of the page;
+- export a PDF in which the text can be searched and copied.
+
+It also reads vertical dimensions, and PDFs from AutoCAD where the text was drawn as lines. Clear texts are read well, small and crowded ones less so, and GD&T signs not at all. Uncertain readings are orange.
+
+## From scan to DXF
+
+[Export as DXF](../export/#dxf) with **vectorize the image** ticked. Lines, arcs and circles are traced and the text is added as text. Take it as a starting point: dashed lines come out in pieces, and arrows and hatches simplified.

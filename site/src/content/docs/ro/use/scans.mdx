@@ -1,0 +1,43 @@
+---
+title: Scanări și poze
+description: Setezi scara după o cotă cunoscută, prinzi puncte pe scanare, recunoști textul și faci DXF dintr-o scanare.
+---
+
+import { Image } from 'astro:assets';
+import scan from '../../../../assets/scan-ro.webp';
+import calibrate from '../../../../assets/calibrate-ro.webp';
+
+DrawCAD deschide imagini PNG, JPG și TIFF și PDF-uri care conțin o scanare.
+
+<Image src={scan} alt="O scanare cu două diametre noi" />
+
+## Setează scara
+
+1. Apasă <kbd>K</kbd> și dă clic pe capetele unei cote cunoscute. Alege una lungă: eroarea unui clic contează mai puțin.
+2. Scrie valoarea ei reală.
+
+<Image src={calibrate} alt="Fereastra de calibrare cere valoarea reală a distanței alese" />
+
+De acum totul se măsoară în milimetri reali. La fel faci și cu un PDF care nu e la 1:1. Dacă știi scara, scrie-o la **Straturi → Scara desenului**.
+
+:::caution
+O dimensiune măsurată pe scanare e o estimare. Hârtia se întinde, scanerele nu sunt exacte, iar desenul poate să nu fie la scară. Întreabă clientul când dimensiunea contează.
+:::
+
+## Snap pe scanare
+
+O scanare nu are linii pe care să le prindă cursorul. În meniul de lângă **Snap** pornește snap-ul pe scanări, iar DrawCAD găsește liniile și cercurile din imagine. Prima dată poate dura până la un minut. Punctele sunt aproximative, deci verifică-le pe cele importante.
+
+## Recunoaște textul
+
+Apasă <kbd>Ctrl</kbd> + <kbd>F</kbd> și alege **Recunoaște pagina**. Durează de la câteva secunde la o jumătate de minut. Apoi poți:
+
+- să cauți în desen: `ø25` găsește și `Ø 25`;
+- să copiezi textul paginii;
+- să exporți un PDF în care textul se poate căuta și copia.
+
+Citește și cotele verticale, și PDF-urile din AutoCAD în care textul a fost desenat ca linii. Textele clare ies bine, cele mici și înghesuite mai slab, iar semnele GD&T deloc. Citirile nesigure sunt portocalii.
+
+## De la scanare la DXF
+
+[Exportă ca DXF](../export/#dxf) cu **vectorizează imaginea** bifat. Liniile, arcele și cercurile sunt redesenate, iar textul vine ca text. Ia-l ca punct de plecare: liniile întrerupte ies din bucăți, iar săgețile și hașurile simplificate.

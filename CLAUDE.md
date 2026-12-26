@@ -12,6 +12,8 @@ exported as vector PDF or DXF. License: **AGPL-3.0** (see `LICENSE`); keep new d
   methods are copied onto `App.prototype`), so `this` is the app everywhere.
 - **Desktop (Windows):** pywebview + PyInstaller (`desktop/drawcad.spec`), Inno Setup installer.
 - **Docker:** `Dockerfile`, `compose.yaml` (prebuilt image), `compose.build.yaml` (build from source).
+- **Guide site:** `site/` (Astro Starlight, English and Romanian), published on GitHub Pages from `main`; see
+  `site/README.md`. A change that users see also needs its page there, in both languages.
 
 ## Tests (run before every commit)
 

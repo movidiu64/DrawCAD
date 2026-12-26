@@ -1,0 +1,158 @@
+---
+// The commands given on a drawing beside the drawing: a command chosen on the left shows the sheet after it.
+// The pictures (public/demo) come from the app itself, by pictures/take.py.
+const ro = Astro.locals.starlightRoute.lang === 'ro';
+const lang = ro ? 'ro' : 'en';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const file = ro ? 'flansa' : 'flange';
+const comma = (s: string) => (ro ? s.replace('.', ',') : s);
+const steps = [
+  ['open', 'OPEN', `${file}.pdf`],
+  ['hub', 'DDL', 'Ø60 h7'],
+  ['bore', 'DDL', 'Ø30 H7'],
+  ['recess', 'DDL', 'Ø45'],
+  ['holes', 'DDI', '6× Ø9'],
+  ['circle', 'DDI', 'Ø80'],
+  ['flange', 'DLI', '12'],
+  ['datum', 'DATUM', 'A'],
+  ['gdt', 'TOL', comma('⟂ Ø0.05 A')],
+  ['rough', 'RUG', comma('Ra 1.6')],
+  ['strike', 'STR', '40 → 42'],
+  ['table', 'REV', ro ? 'tabel de revizii' : 'revision table'],
+  ['export', 'EXP', `${file}_rev1.pdf`],
+];
+const first = 'table';
+const alt = ro ? 'Desenul unei flanșe după comanda aleasă' : 'The drawing of a flange after the chosen command';
+const play = ro ? 'Rulează' : 'Play';
+---
+
+<drawing-view data-base={`${base}/demo/`} data-lang={lang} data-first={first}>
+  <div class="editor">
+    <div class="tab"><span>{file}.pdf</span><button type="button" class="play" aria-pressed="false" data-play={play} data-stop={ro ? 'Oprește' : 'Stop'}>{play}</button></div>
+    <div class="lines" role="group" aria-label={ro ? 'Comenzi' : 'Commands'}>
+      {steps.map(([id, alias, value]) => <button type="button" data-n={id} aria-pressed={id === first ? 'true' : 'false'}><span>{alias}</span><code>{value}</code></button>)}
+    </div>
+  </div>
+  <div class="view">
+    <img src={`${base}/demo/${first}-${lang}.webp`} width="1200" height="800" alt={alt} fetchpriority="high" />
+    <p>{ro ? 'Alege o comandă: vezi ce adaugă pe desen.' : 'Choose a command to see what it adds to the drawing.'}</p>
+  </div>
+</drawing-view>
+
+<script>
+  class DrawingView extends HTMLElement {
+    connectedCallback() {
+      const lines = [...this.querySelectorAll<HTMLButtonElement>('[data-n]')];
+      const list = this.querySelector<HTMLElement>('.lines')!;
+      const picture = this.querySelector('img')!;
+      const play = this.querySelector<HTMLButtonElement>('.play')!;
+      const source = (line: HTMLElement) => `${this.dataset.base}${line.dataset.n}-${this.dataset.lang}.webp`;
+      let current = lines.findIndex((l) => l.dataset.n === this.dataset.first);
+      let timer = 0;
+      let loaded = false;
+
+      const load = () => {
+        if (loaded) return;
+        loaded = true;
+        for (const line of lines) new Image().src = source(line);
+      };
+      const show = (index: number) => {
+        load();
+        lines[current].setAttribute('aria-pressed', 'false');
+        current = index;
+        const line = lines[index];
+        line.setAttribute('aria-pressed', 'true');
+        picture.src = source(line);
+        // Only the list scrolls, not the page.
+        const top = line.offsetTop - list.offsetTop;
+        if (top < list.scrollTop || top + line.offsetHeight > list.scrollTop + list.clientHeight)
+          list.scrollTop = top - list.clientHeight / 2;
+      };
+      const stop = () => {
+        clearInterval(timer);
+        timer = 0;
+        play.textContent = play.dataset.play!;
+        play.setAttribute('aria-pressed', 'false');
+      };
+
+      this.addEventListener('pointerenter', load, { once: true });
+      lines.forEach((line, index) => line.addEventListener('click', () => { stop(); show(index); }));
+      list.addEventListener('keydown', (e) => {
+        const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        stop();
+        show(Math.min(Math.max(current + step, 0), lines.length - 1));
+        lines[current].focus({ preventScroll: true });
+      });
+      play.addEventListener('click', () => {
+        if (timer) return stop();
+        play.textContent = play.dataset.stop!;
+        play.setAttribute('aria-pressed', 'true');
+        show(current >= lines.length - 2 ? 0 : current);
+        timer = window.setInterval(() => (current === lines.length - 1 ? stop() : show(current + 1)), 1000);
+      });
+    }
+  }
+  customElements.define('drawing-view', DrawingView);
+</script>
+
+<style>
+  drawing-view {
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--app-line);
+    border-radius: 10px;
+    background: var(--app-canvas);
+    color: var(--app-text);
+  }
+  .editor { display: flex; flex-direction: column; min-width: 0; background: var(--app-panel); }
+  .tab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+    border-bottom: 1px solid var(--app-line);
+    font-size: var(--sl-text-sm);
+  }
+  .play {
+    padding: 0.3rem 0.9rem;
+    border: 1px solid var(--app-line);
+    border-radius: 6px;
+    background: none;
+    color: var(--app-accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .play:hover { border-color: var(--app-accent); }
+  .lines { padding-block: 0.5rem; overflow-y: auto; max-height: 13.5rem; }
+  .lines button {
+    display: flex;
+    gap: 1rem;
+    width: 100%;
+    padding: 0.32rem 1rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: var(--sl-text-sm) / 1.5 var(--sl-font-mono);
+    text-align: start;
+    cursor: pointer;
+  }
+  .lines span { flex: none; width: 3.5rem; color: var(--app-accent); }
+  .lines code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lines button:hover { background: #ffffff0d; }
+  .lines button[aria-pressed='true'] { background: var(--app-accent); color: var(--app-ink); }
+  .lines button[aria-pressed='true'] span { color: var(--app-ink); }
+  button:focus-visible { outline: 2px solid var(--app-accent); outline-offset: -2px; }
+  .lines button[aria-pressed='true']:focus-visible { outline-color: var(--app-ink); }
+  .view { order: -1; min-width: 0; }
+  .view img { display: block; width: 100%; height: auto; }
+  .view p { margin: 0; padding: 0.6rem 1rem; border-top: 1px solid var(--app-line); background: var(--app-panel); font-size: var(--sl-text-sm); color: var(--app-dim); }
+  @media (min-width: 60rem) {
+    drawing-view { grid-template-columns: minmax(17rem, 1fr) minmax(0, 3.4fr); }
+    .editor { border-inline-end: 1px solid var(--app-line); position: relative; }
+    .lines { position: absolute; inset: 2.9rem 0 0; max-height: none; }
+    .view { order: 0; }
+  }
+</style>

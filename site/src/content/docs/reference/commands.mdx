@@ -1,0 +1,44 @@
+---
+title: Keys and commands
+description: Every tool with its key and its command, the two ways to type, and how to change them.
+tableOfContents:
+  maxHeadingLevel: 2
+---
+
+import { Image } from 'astro:assets';
+import Commands from '../../../components/Commands.astro';
+import command from '../../../assets/command-en.webp';
+
+## Two ways to type
+
+- **Direct keys**, as DrawCAD starts: one key takes a tool. <kbd>Enter</kbd> opens the command line, for commands such as `DLI`.
+- **AutoCAD commands**: type the command anywhere and press <kbd>Space</kbd> or <kbd>Enter</kbd>. With nothing typed, they repeat the last command.
+
+Choose in **Settings → Commands and menu**. There, **Keys and commands** also changes any key or command, and **Import acad.pgp** takes over the aliases from your AutoCAD.
+
+<Image src={command} alt="DIM typed in the command line, with the commands that start with it" />
+
+While a command runs, the command line shows what it expects and its options. Type the letter of an option, or click it.
+
+## General keys
+
+| | |
+|---|---|
+| <kbd>Ctrl</kbd> + <kbd>K</kbd> | Find a command |
+| <kbd>?</kbd> or <kbd>F1</kbd> | All the keys |
+| <kbd>F2</kbd> | History of the commands |
+| <kbd>Ctrl</kbd> + <kbd>F</kbd> | Find text |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Undo, redo |
+| <kbd>Ctrl</kbd> + <kbd>A</kbd> | Select everything on the page |
+| <kbd>F</kbd> | Fit the page in the window |
+| <kbd>Shift</kbd> + <kbd>F</kbd> | Zoom to the selection |
+| <kbd>Ctrl</kbd> + <kbd>0</kbd> | Hide the panels |
+| <kbd>F3</kbd>, <kbd>F8</kbd>, <kbd>F10</kbd>, <kbd>F11</kbd> | Snap, ortho, polar, tracking |
+| <kbd>F12</kbd> | Length and angle at the cursor |
+| <kbd>Esc</kbd> | Cancel |
+
+## All the commands
+
+The keys are those of the direct mode. Any of the commands listed for a tool starts it, and so does its name.
+
+<Commands />

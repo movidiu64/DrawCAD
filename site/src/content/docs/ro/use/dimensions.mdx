@@ -1,0 +1,45 @@
+---
+title: Cote
+description: Cote liniare, de diametru, rază, unghi, în lanț, față de bază și ordonate, ajustaje ISO 286, ISO 2768 și tabelul de găuri.
+---
+
+import { Image } from 'astro:assets';
+import fit from '../../../../assets/panel-fit-ro.webp';
+
+## Cele obișnuite
+
+| Unealta | Tasta | Unde dai clic |
+|---|---|---|
+| Liniară | <kbd>D</kbd> | Două puncte, apoi locul liniei. Mergi în lateral pentru o cotă verticală |
+| Aliniată | <kbd>A</kbd> | La fel, paralelă cu cele două puncte |
+| Diametru | <kbd>O</kbd> | Două muchii opuse, într-o vedere laterală sau în secțiune, apoi locul |
+| Diametru cerc | `DDI` | Centrul, un punct pe cerc, apoi textul |
+| Rază | <kbd>R</kbd> | Centrul, un punct pe arc, apoi textul |
+| Unghi | <kbd>U</kbd> | Vârful, câte un punct pe fiecare latură, apoi arcul |
+| Teșitură | <kbd>C</kbd> | Muchia teșită, apoi textul |
+
+Valoarea se măsoară din desen. Când desenul nu e exact, scrie alta la **Nominal**, sau un text întreg la **Text înlocuitor**, de exemplu `4× M8 ↧12`. Butoanele de sub el au semnele pentru diametru, lamaj, zencuire și adâncime.
+
+Ca să muți textul, trage de cercul alb. **Text automat** îl pune la loc.
+
+## Mai multe odată
+
+- **În lanț** (`DCO`) și **Față de bază** (`DBA`): dai clic pe toate punctele, unul după altul, apeși <kbd>Enter</kbd>, apoi așezi rândul. Ca să continui de la o cotă care există deja, selecteaz-o și alege **Cote în lanț de aici** sau **Față de bază de aici**.
+- **Ordonate** (`DOR`): dai clic pe zero, apoi pe puncte, apoi <kbd>Enter</kbd>. Așezi rândul deasupra sau dedesubt pentru X, în lateral pentru Y.
+- **Tabel găuri** (`HT`): ia X și Y din cotele ordonate ale paginii și Ø din cercuri și numerotează găurile. Se poate salva ca CSV, pentru Excel.
+
+## Toleranța unei cote
+
+<Image src={fit} class="panel" alt="Panoul alezajului 30 H7, cu abaterile și limitele lui" />
+
+La **Toleranță**, în panou, alegi:
+
+- **±**, o valoare pentru ambele părți;
+- **Abateri**, una superioară și una inferioară;
+- **ISO 286**, un ajustaj ca `H7` sau `k6`. Litera mare e pentru alezaj, cea mică pentru arbore. Abaterile și limitele se calculează, pentru dimensiuni până la 500 mm. Alegi dacă pe desen apare doar simbolul, simbolul cu abaterile sau simbolul cu dimensiunile limită.
+
+Când mai multe cote au aceeași toleranță, alege-o deasupra desenului cât timp o unealtă de cotare e activă: cotele noi o iau singure.
+
+## Toleranțe generale
+
+Alege clasa ISO 2768 a documentului la **Setări → Foaie și revizii**. Fiecare cotă fără toleranță proprie arată atunci în panou cât îi permite clasa, iar **Scrie pe cotă** o pune pe desen.

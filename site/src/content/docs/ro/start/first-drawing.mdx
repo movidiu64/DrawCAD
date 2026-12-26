@@ -1,0 +1,52 @@
+---
+title: Primul desen
+description: Zece minute cu o flanșă de probă - adaugi un ajustaj, o bază și un cadru GD&T, revizuiești o lungime și exporți PDF-ul.
+---
+
+import { Image } from 'astro:assets';
+import { Steps } from '@astrojs/starlight/components';
+import win from '../../../../assets/window-ro.webp';
+import revision from '../../../../assets/revision-ro.webp';
+
+Durează cam zece minute. Folosește proba de mai jos, o flanșă venită cu o singură cotă, sau un desen de-al tău.
+
+<p><a href="../../../samples/flansa.pdf" download>Descarcă flansa.pdf</a></p>
+
+<Steps>
+
+1. **Deschide-l.** Trage fișierul peste fereastra DrawCAD sau apasă **Deschide**. Cu rotița apropii la cursor, iar cu rotița apăsată muți foaia.
+
+2. **Cotează alezajul.** Apasă <kbd>O</kbd> pentru diametru. În secțiunea din dreapta, apasă pe colțul de sus al alezajului, la capătul lui din dreapta, apoi pe cel de jos. Cursorul sare singur pe colțuri. Al treilea clic așază linia de cotă.
+
+3. **Dă-i un ajustaj.** Cota nouă e selectată, iar valorile ei sunt în panoul din dreapta. La **Toleranță** alege **ISO 286** și scrie `H7`. Abaterile +0,021 și 0 apar în panou și pe desen.
+
+4. **Adaugă o bază.** Apasă <kbd>B</kbd>, dă clic pe fața din stânga a flanșei, apoi unde vine caseta. Primește litera A.
+
+5. **Adaugă un cadru GD&T.** Apasă <kbd>G</kbd>, dă clic pe capătul liniei de cotă a alezajului, apoi pe locul cadrului. În panou alege perpendicularitatea, apasă **Ø**, scrie `0,05` și verifică să fie A la baza primară.
+
+6. **Revizuiește lungimea.** Apasă <kbd>S</kbd> și trage un dreptunghi peste cota 40 de deasupra secțiunii. Scrie `42` în panou. Valoarea veche apare tăiată, iar cea nouă stă lângă ea, cu triunghiul de revizie.
+
+7. **Adaugă tabelul de revizii.** Apasă <kbd>E</kbd> și dă clic pe colțul din dreapta sus al indicatorului. Tabelul se completează singur din cota tăiată.
+
+8. **Exportă.** Apasă **Exportă**, lasă **PDF** și apasă din nou **Exportă**. Primești `flansa_rev1.pdf`, cu totul în negru, cum se predă un desen.
+
+</Steps>
+
+<Image src={revision} alt="Lungimea 40 tăiată, cu 42 și triunghiul de revizie lângă ea" />
+
+Deschide acum `flansa_rev1.pdf` în DrawCAD. Cotele tale sunt tot acolo și se pot edita, iar prima modificare începe revizia 2.
+
+## Ce este pe ecran
+
+<Image src={win} alt="Fereastra DrawCAD: uneltele în stânga, opțiunile deasupra desenului, panoul în dreapta și linia de comandă jos" />
+
+- **În stânga**, uneltele, câte un buton pentru fiecare familie. Un clic ia unealta folosită ultima și deschide lista cu celelalte.
+- **Deasupra desenului**, ce așteaptă unealta și opțiunile ei. Când e ceva selectat, ce poți face cu el.
+- **În dreapta**, panoul: proprietățile selecției, straturile și scara documentului, lista de adnotări.
+- **Jos**, linia de comandă, snap-urile și scara.
+
+## Dacă ceva nu arată bine
+
+- **Valoarea nu e cea din desen.** Foaia nu e la 1:1 sau e o scanare. [Setează scara](../../use/scans/#setează-scara) după o cotă cunoscută.
+- **Cursorul nu prinde nimic.** Verifică jos dacă **Snap** e aprins (<kbd>F3</kbd>). O scanare nu are linii de prins până nu pornești [snap-ul pe scanări](../../use/scans/#snap-pe-scanare).
+- **Vrei înapoi.** <kbd>Ctrl</kbd> + <kbd>Z</kbd> anulează orice pas, și pe cele făcute la pagini.

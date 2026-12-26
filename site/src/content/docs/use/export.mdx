@@ -1,0 +1,35 @@
+---
+title: Export
+description: PDF for printing and archiving, DXF for CAD, and what goes into each.
+---
+
+import { Image } from 'astro:assets';
+import exp from '../../../assets/export-en.webp';
+
+Press **Export**. The arrow beside it chooses PDF or DXF directly.
+
+<Image src={exp} alt="The export window with the file name, the colors and the options for PDF" />
+
+## PDF
+
+The lines stay lines: what you added is written as vectors, with the font inside the file.
+
+- **All black** makes your dimensions look like the rest of the drawing. **Layer colors** keeps additions blue and revisions red, for checking.
+- **Attach the editable layer** lets you reopen the PDF in DrawCAD and go on. The file then also holds the original, with [what you deleted from it](../original/).
+- **Original lines in black** helps when the drawing has pale colors.
+- **Invisible recognized text** makes a scan searchable, after you [recognized its text](../scans/#recognize-the-text).
+
+Comments become PDF notes, or are left out if you untick them.
+
+A document with several pages can be exported whole, by page (`1, 3-5`), or as a ZIP with a PDF for each page.
+
+## DXF
+
+Each page becomes a DXF in millimetres; several pages come in a ZIP. Choose the size:
+
+- **Paper size (1:1)**: as on the sheet;
+- **Real size**: a drawing at 1:2 comes out twice as large, so that it measures right in CAD.
+
+Lines, arcs and circles stay what they are, texts stay texts, and your annotations have their own layers. For a drawing that came as DXF or DWG, you can also [keep the original entities](../dxf-dwg/#save-it-back).
+
+Images you placed are separate files next to the DXF, in the same ZIP. Keep them together.

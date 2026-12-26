@@ -108,7 +108,7 @@ All variables are listed in the [full guide](docs/guide.md#environment-variables
 
 ## Documentation
 
-The complete guide is in [`docs/guide.md`](docs/guide.md). It covers every tool, the snap modes, keyboard shortcuts and commands, OCR, DXF export, the desktop app and known limitations. The app interface itself is available in English and Romanian.
+The [illustrated guide](https://movidiu64.github.io/DrawCAD/) (English and Romanian) shows how to install and use DrawCAD, starting with a sample drawing. The complete reference is in [`docs/guide.md`](docs/guide.md). It covers every tool, the snap modes, keyboard shortcuts and commands, OCR, DXF export, the desktop app and known limitations. The app interface itself is available in English and Romanian.
 
 ## Development
 

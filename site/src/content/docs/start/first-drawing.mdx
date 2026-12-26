@@ -1,0 +1,52 @@
+---
+title: Your first drawing
+description: Ten minutes with a sample flange - add a fit, a datum and a GD&T frame, revise a length and export the PDF.
+---
+
+import { Image } from 'astro:assets';
+import { Steps } from '@astrojs/starlight/components';
+import win from '../../../assets/window-en.webp';
+import revision from '../../../assets/revision-en.webp';
+
+This takes about ten minutes. Use the sample below, a flange that came with a single dimension, or a drawing of your own.
+
+<p><a href="../../samples/flange.pdf" download>Download flange.pdf</a></p>
+
+<Steps>
+
+1. **Open it.** Drag the file onto the DrawCAD window, or press **Open**. Turn the mouse wheel to zoom at the cursor, and hold the wheel to move the sheet.
+
+2. **Dimension the bore.** Press <kbd>O</kbd> for a diameter. In the section on the right, click the upper corner of the bore at its right end, then the lower one. The cursor jumps to the corners by itself. The third click places the dimension line.
+
+3. **Give it a fit.** The new dimension is selected and its values are in the panel on the right. Under **Tolerance** choose **ISO 286** and type `H7`. The deviations +0.021 and 0 appear in the panel and on the drawing.
+
+4. **Add a datum.** Press <kbd>B</kbd>, click the left face of the flange, then click where the box goes. It gets the letter A.
+
+5. **Add a GD&T frame.** Press <kbd>G</kbd>, click the end of the bore's dimension line, then the place of the frame. In the panel choose perpendicularity, press **Ø**, type `0.05` and check that the primary datum is A.
+
+6. **Revise the length.** Press <kbd>S</kbd> and drag a rectangle over the 40 above the section. Type `42` in the panel. The old value is struck through, and the new one stands beside it with its revision triangle.
+
+7. **Add the revision table.** Press <kbd>E</kbd> and click the top right corner of the title block. The table fills itself from the struck value.
+
+8. **Export.** Press **Export**, keep **PDF**, and press **Export** again. You get `flange_rev1.pdf`, with everything in black, as a drawing is handed over.
+
+</Steps>
+
+<Image src={revision} alt="The length 40 struck through, with 42 and the revision triangle beside it" />
+
+Now open `flange_rev1.pdf` in DrawCAD. Your dimensions are still there to be edited, and the next change starts revision 2.
+
+## What is on the screen
+
+<Image src={win} alt="The DrawCAD window: tools on the left, options above the drawing, the panel on the right and the command line below" />
+
+- **On the left**, the tools, one button for each family. A click takes the tool used last and opens the list of the others.
+- **Above the drawing**, what the tool expects next and its options. With something selected, what you can do with it.
+- **On the right**, the panel: the properties of the selection, the layers and scale of the document, and the list of annotations.
+- **Below**, the command line, the snaps and the scale.
+
+## If something looks wrong
+
+- **The value is not the one on the drawing.** The sheet is not at 1:1, or it is a scan. [Set the scale](../../use/scans/#set-the-scale) from a dimension you know.
+- **The cursor does not catch anything.** Check that **Snap** is lit at the bottom (<kbd>F3</kbd>). A scan has no lines to catch until you turn on [snap for scans](../../use/scans/#snap-on-a-scan).
+- **You want to go back.** <kbd>Ctrl</kbd> + <kbd>Z</kbd> undoes any step, page changes included.

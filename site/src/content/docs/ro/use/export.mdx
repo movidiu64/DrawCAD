@@ -1,0 +1,35 @@
+---
+title: Export
+description: PDF pentru tipărit și arhivat, DXF pentru CAD și ce intră în fiecare.
+---
+
+import { Image } from 'astro:assets';
+import exp from '../../../../assets/export-ro.webp';
+
+Apasă **Exportă**. Săgeata de lângă el alege direct PDF sau DXF.
+
+<Image src={exp} alt="Fereastra de export cu numele fișierului, culorile și opțiunile pentru PDF" />
+
+## PDF
+
+Liniile rămân linii: ce ai adăugat se scrie vectorial, cu fontul inclus în fișier.
+
+- **Toate negre** face cotele tale să arate ca restul desenului. **Culorile straturilor** lasă adăugările albastre și reviziile roșii, pentru verificare.
+- **Atașează stratul editabil** te lasă să redeschizi PDF-ul în DrawCAD și să continui. Fișierul conține atunci și originalul, cu [ce ai șters din el](../original/).
+- **Liniile originale negre** ajută când desenul are culori pale.
+- **Text recunoscut (OCR) invizibil** face căutabilă o scanare, după ce i-ai [recunoscut textul](../scans/#recunoaște-textul).
+
+Comentariile devin note PDF, sau rămân pe dinafară dacă le debifezi.
+
+Un document cu mai multe pagini se poate exporta întreg, pe pagini (`1, 3-5`) sau ca ZIP, cu câte un PDF pentru fiecare pagină.
+
+## DXF
+
+Fiecare pagină devine un DXF în milimetri; mai multe pagini vin într-un ZIP. Alegi mărimea:
+
+- **Mărimea hârtiei (1:1)**: ca pe foaie;
+- **Mărime reală**: un desen la 1:2 iese de două ori mai mare, ca să măsoare corect în CAD.
+
+Liniile, arcele și cercurile rămân ce sunt, textele rămân texte, iar adnotările au straturile lor. La un desen venit ca DXF sau DWG poți și [să păstrezi entitățile originale](../dxf-dwg/#salvează-l-înapoi).
+
+Imaginile puse de tine sunt fișiere separate lângă DXF, în același ZIP. Ține-le împreună.

@@ -1,0 +1,44 @@
+---
+title: Taste și comenzi
+description: Fiecare unealtă cu tasta și comanda ei, cele două feluri de a scrie și cum le schimbi.
+tableOfContents:
+  maxHeadingLevel: 2
+---
+
+import { Image } from 'astro:assets';
+import Commands from '../../../../components/Commands.astro';
+import command from '../../../../assets/command-ro.webp';
+
+## Două feluri de a scrie
+
+- **Taste directe**, cum pornește DrawCAD: o tastă ia o unealtă. <kbd>Enter</kbd> deschide linia de comandă, pentru comenzi ca `DLI`.
+- **Comenzi AutoCAD**: scrii comanda oriunde și apeși <kbd>Space</kbd> sau <kbd>Enter</kbd>. Fără nimic scris, ele repetă ultima comandă.
+
+Alegi la **Setări → Comenzi și meniu**. Tot acolo, **Taste și comenzi** schimbă orice tastă sau comandă, iar **Importă acad.pgp** preia aliasurile din AutoCAD-ul tău.
+
+<Image src={command} alt="DIM scris în linia de comandă, cu comenzile care încep așa" />
+
+Cât timp rulează o comandă, linia de comandă arată ce așteaptă și ce opțiuni are. Scrii litera opțiunii sau dai clic pe ea.
+
+## Taste generale
+
+| | |
+|---|---|
+| <kbd>Ctrl</kbd> + <kbd>K</kbd> | Caută o comandă |
+| <kbd>?</kbd> sau <kbd>F1</kbd> | Toate tastele |
+| <kbd>F2</kbd> | Istoricul comenzilor |
+| <kbd>Ctrl</kbd> + <kbd>F</kbd> | Caută text |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Anulează, refă |
+| <kbd>Ctrl</kbd> + <kbd>A</kbd> | Selectează tot de pe pagină |
+| <kbd>F</kbd> | Potrivește pagina în fereastră |
+| <kbd>Shift</kbd> + <kbd>F</kbd> | Apropie pe selecție |
+| <kbd>Ctrl</kbd> + <kbd>0</kbd> | Ascunde panourile |
+| <kbd>F3</kbd>, <kbd>F8</kbd>, <kbd>F10</kbd>, <kbd>F11</kbd> | Snap, ortho, polar, urmărire |
+| <kbd>F12</kbd> | Lungimea și unghiul la cursor |
+| <kbd>Esc</kbd> | Renunță |
+
+## Toate comenzile
+
+Tastele sunt cele din modul cu taste directe. Oricare dintre comenzile scrise la o unealtă o pornește, la fel și numele ei.
+
+<Commands />

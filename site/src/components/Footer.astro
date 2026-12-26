@@ -1,0 +1,38 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro';
+
+const { lang, hasSidebar } = Astro.locals.starlightRoute;
+const ro = lang === 'ro';
+const code = 'https://github.com/movidiu64/DrawCAD';
+---
+
+<Default><slot /></Default>
+<div class="note">
+  {ro
+    ? <p>DrawCAD este software liber, AGPL-3.0, fără garanție. Verifică desenul exportat înainte să îl trimiți mai departe.</p>
+    : <p>DrawCAD is free software, AGPL-3.0, without warranty. Check the exported drawing before you pass it on.</p>}
+  <p>
+    {/* On a phone the home page has no menu, so no choice of language either. */}
+    {!hasSidebar && <a href={ro ? '../' : './ro/'}>{ro ? 'English' : 'Română'}</a>}
+    <a href={code}>{ro ? 'Codul sursă' : 'Source code'}</a>
+    <a href={`${code}/issues`}>{ro ? 'Semnalează o problemă' : 'Report a problem'}</a>
+    <a href={`${code}/releases`}>{ro ? 'Ce s-a schimbat' : 'What changed'}</a>
+  </p>
+  <p>
+    {ro
+      ? 'Proiect independent. AutoCAD, Inventor și celelalte nume aparțin proprietarilor lor.'
+      : 'An independent project. AutoCAD, Inventor and the other names belong to their owners.'}
+  </p>
+</div>
+
+<style>
+  .note {
+    margin-top: 2rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--sl-color-hairline);
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+  p { margin: 0 0 0.5rem; }
+  a { margin-inline-end: 1.25rem; color: var(--sl-color-gray-2); }
+</style>

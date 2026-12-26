@@ -1,0 +1,57 @@
+---
+title: Puncte precise
+description: Snap, urmărire, coordonate și lungimi scrise, originea.
+---
+
+import { Image } from 'astro:assets';
+import snap from '../../../../assets/snap-ro.webp';
+
+## Snap
+
+Când o unealtă cere un punct, cursorul sare pe cel mai apropiat loc util din desen sau din ce ai adăugat. Eticheta spune care este.
+
+<Image src={snap} alt="Snap pe capăt, la un colț al secțiunii" />
+
+| Snap | Ce prinde |
+|---|---|
+| Capăt, Mijloc | Capetele și mijloacele liniilor și arcelor |
+| Centru, Cadran | Cercuri, arce și racordări |
+| Intersecție | Unde se taie linii, cercuri și arce |
+| Intersecție aparentă | Unde s-ar întâlni două linii: colțul luat de o racordare sau de o teșitură |
+| Extensie | Un punct pe prelungirea unei linii. Oprește-te întâi pe capătul ei |
+| Perpendicular, Tangent, Paralel | Față de punctul dinainte al comenzii |
+| Nod | Punctele adnotărilor adăugate de tine |
+
+Săgeata de lângă **Snap**, jos, le pornește și le oprește pe fiecare. Când sunt mai multe sub cursor, <kbd>Tab</kbd> trece prin ele.
+
+| | |
+|---|---|
+| <kbd>F3</kbd> | Snap pornit sau oprit |
+| <kbd>F8</kbd> sau <kbd>Shift</kbd> ținut apăsat | Ortho: doar orizontal și vertical |
+| <kbd>F10</kbd> | Polar: din 15° în 15° sau cu pasul ales de tine |
+| <kbd>F11</kbd> | Urmărire: în linie cu un punct pe care te-ai oprit |
+| <kbd>Alt</kbd> ținut apăsat | Fără snap la punctul acesta |
+
+Pentru un singur punct, scrie snap-ul: `END`, `MID`, `CEN`, `INT`, `PER`, `TAN`, iar `NON` pentru niciunul.
+
+## Lungimi și unghiuri scrise
+
+După primul punct al unei linii, al unui cerc sau al unei cote, scrie direct. `100` și <kbd>Enter</kbd> pune punctul următor la 100 mm, spre cursor. <kbd>Tab</kbd> trece la unghi: `100` <kbd>Tab</kbd> `30` <kbd>Enter</kbd>.
+
+## Coordonate scrise
+
+| Scrii | Primești |
+|---|---|
+| `50,20` | Punctul X 50, Y 20 de la origine |
+| `@12.5,0` | 12,5 mm la dreapta ultimului punct |
+| `@20<45` | 20 mm de la ultimul punct, la 45° |
+| `FROM` | O distanță față de un punct de bază pe care îl alegi întâi |
+| `M2P` | Mijlocul dintre următoarele două puncte |
+
+Aici virgula desparte X de Y, deci zecimalele se scriu cu punct. Valorile sunt milimetri reali, la scara desenului. X merge la dreapta, Y în sus.
+
+Originea e colțul din stânga jos al paginii. `UCS` o mută pe un punct al piesei, de exemplu pe colțul de la care se cotează. Semnul ei e doar pe ecran și nu se exportă.
+
+## Măsoară
+
+<kbd>M</kbd> dă distanța și unghiul dintre două puncte și nu adaugă nimic pe desen. `A` în linia de comandă trece la arie și perimetru.
