@@ -3,6 +3,7 @@
 
 import { K, fmtNum, newId } from "../annots.js";
 import * as dlg from "../dialogs.js";
+import { tr } from "../i18n.js";
 import { offsetShape, trimPrep, trimAt, extendShape, extendEnd, shapeCrossings, shapeGap, shapeDistance, toPath, elsPoints, OFFSET_KINDS, TRIM_KINDS, EXTEND_KINDS } from "../modify.js";
 
 const KIND_HINT = {
@@ -186,7 +187,7 @@ export class Modify {
 
   /** The distance asked when OFFSET starts, as AutoCAD: Enter keeps the last one. */
   askOffsetDist() {
-    const cur = this.offsetDist > 0 ? `${fmtNum(this.offsetDist, ",", 3)} mm` : "prin punct";
+    const cur = this.offsetDist > 0 ? `${fmtNum(this.offsetDist, ",", 3)} mm` : tr("prin punct");
     this.askValue(`Distanța de decalare în mm reali, sau T = prin punct (acum: ${cur})`, (v) => {
       const q = String(v).trim().toUpperCase();
       if (["T", "THROUGH", "PRIN", "PRINPUNCT"].includes(q.replace(/\s+/g, ""))) {

@@ -4,12 +4,12 @@
 // a revision suffix at the end of a name: "_rev1", "_rev.1", "-rev1", " rev 1", "_Rev_2", "-REV3"…
 const SUFFIX = /(^|[ _.-]+)(rev[ _.]*)([0-9]+|[a-z]{1,2})$/i;
 
-/** The revision after `rev`: 1 → 2, 9 → 10, A → B, Z → AA, "2a" → "2b"; empty → "1". */
+/** The revision after `rev`: 1 → 2, 9 → 10, 01 → 02, A → B, Z → AA, "2a" → "2b"; empty → "1". */
 export function nextRev(rev) {
   const s = String(rev ?? "").trim();
   if (!s) return "1";
   const num = s.match(/^(.*?)(\d+)$/);
-  if (num) return num[1] + String(Number(num[2]) + 1);
+  if (num) return num[1] + String(Number(num[2]) + 1).padStart(num[2].length, "0");
   const let_ = s.match(/^(.*?)([a-z]+)$/i);
   if (let_) {
     const up = let_[2] === let_[2].toUpperCase();

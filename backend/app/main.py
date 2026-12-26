@@ -282,7 +282,7 @@ def _source(doc_id, n, ink):
     """The PDF to render: the original, or the original with page n blackened (result kept in cache)."""
     if not (ink and ink.get("all")):
         return _original(doc_id)
-    key = (doc_id, n, str(ink.get("fills", "black")), bool(ink.get("images")))
+    key = (doc_id, n, str(ink.get("fills", "black")), bool(ink.get("images")), _view(doc_id)["lv"])
     return _ink_cache.get_or(key, lambda: pdfcore.ink_pdf(_original(doc_id), {n}, key[2], key[3]))
 
 
@@ -310,14 +310,35 @@ def _doc_dir(doc_id: str) -> Path:
     return d
 
 
-_LAYOUTS: dict = {}  # doc_id → page order / rotation (None = as in the file)
+_VIEWS: OrderedDict = OrderedDict()  # doc_id → (stamp of meta.json, what of it decides how the pages look)
+
+
+def _view(doc_id: str) -> dict:
+    """How the working PDF is made from the uploaded one: page order / rotation (`layout`, None = as in
+    the file), hidden DXF layers, colors, and `lv`, the version that every change of these raises.
+    Read again whenever meta.json changed, so a request that started before a rotation cannot leave the
+    old values behind."""
+    st = (_doc_dir(doc_id) / "meta.json").stat()
+    stamp = (st.st_ino, st.st_mtime_ns, st.st_size)
+    have = _VIEWS.get(doc_id)
+    if have and have[0] == stamp:
+        return have[1]
+    meta = _read_json(_doc_dir(doc_id) / "meta.json", {}) or {}
+    lay = meta.get("layout")
+    dxf = meta.get("dxf") if isinstance(meta.get("dxf"), dict) else {}
+    hidden = dxf.get("hidden")
+    v = {"lv": int(meta.get("lv", 0) or 0), "layout": lay if isinstance(lay, list) and lay else None,
+         "hidden": [x for x in hidden if isinstance(x, str)] if isinstance(hidden, list) else [],
+         "colors": bool(dxf.get("colors"))}
+    _VIEWS[doc_id] = (stamp, v)
+    while len(_VIEWS) > 256:
+        with contextlib.suppress(KeyError):
+            _VIEWS.popitem(last=False)
+    return v
 
 
 def _layout(doc_id: str):
-    if doc_id not in _LAYOUTS:
-        lay = (_read_json(_doc_dir(doc_id) / "meta.json", {}) or {}).get("layout")
-        _LAYOUTS[doc_id] = lay if isinstance(lay, list) and lay else None
-    return _LAYOUTS[doc_id]
+    return _view(doc_id)["layout"]
 
 
 def _dxf_page_info(meta: dict) -> None:
@@ -340,16 +361,9 @@ def _dxf_page_info(meta: dict) -> None:
             p["dscale"] = round(float(dp.get("scale", 1)) / k, 9)
 
 
-_HIDDEN: dict = {}
-
-
 def _hidden_layers(doc_id: str) -> list[str]:
     """Layers of a drawing opened from DXF / DWG hidden in the editor."""
-    if doc_id not in _HIDDEN:
-        dxf = (_read_json(_doc_dir(doc_id) / "meta.json", {}) or {}).get("dxf") or {}
-        h = dxf.get("hidden")
-        _HIDDEN[doc_id] = [x for x in h if isinstance(x, str)] if isinstance(h, list) else []
-    return _HIDDEN[doc_id]
+    return _view(doc_id)["hidden"]
 
 
 def _hidden_ids(doc_id: str, hidden: list[str]) -> dict[int, list[int]]:
@@ -368,28 +382,26 @@ def _original(doc_id: str) -> bytes:
     """The working PDF: the uploaded file, with pages rotated / reordered / deleted in the editor (and,
     for a DXF / DWG, the hidden layers made invisible). Everything else (render, snap, removals, OCR,
     export) works on it, so rotation is kept on export too."""
+    v = _view(doc_id)
+
     def raw():
         d = _doc_dir(doc_id)
         color = d / "original-color.pdf"
-        dxf = (_read_json(d / "meta.json", {}) or {}).get("dxf") or {}
-        data = (color if dxf.get("colors") and color.is_file() else d / "original.pdf").read_bytes()
-        hidden = _hidden_layers(doc_id)
-        return pdfcore.hide_objects(data, _hidden_ids(doc_id, hidden)) if hidden else data
+        data = (color if v["colors"] and color.is_file() else d / "original.pdf").read_bytes()
+        return pdfcore.hide_objects(data, _hidden_ids(doc_id, v["hidden"])) if v["hidden"] else data
 
-    lay = _layout(doc_id)
-    if not lay:
-        return _bytes_cache.get_or(doc_id, raw)
-    return _bytes_cache.get_or((doc_id, "L"), lambda: pdfcore.apply_layout(raw(), lay))
+    # the version is part of the key: a result still being computed while the page is rotated is stored
+    # under the old version, where nobody looks for it any more
+    if not v["layout"]:
+        return _bytes_cache.get_or((doc_id, v["lv"]), raw)
+    return _bytes_cache.get_or((doc_id, v["lv"]), lambda: pdfcore.apply_layout(raw(), v["layout"]))
 
 
 def _purge(doc_id: str):
     """Forgets everything computed for the document (after deletion or after rotating pages)."""
-    _bytes_cache.pop(doc_id, None)
-    _bytes_cache.pop((doc_id, "L"), None)
-    _LAYOUTS.pop(doc_id, None)
-    _HIDDEN.pop(doc_id, None)
-    for c in (_render_cache, _ink_cache, _snap_cache, _text_cache):
-        for k in [k for k in c if isinstance(k, tuple) and (k[0] == doc_id or (len(k) > 1 and k[1] == doc_id))]:
+    _VIEWS.pop(doc_id, None)
+    for c in (_bytes_cache, _render_cache, _ink_cache, _snap_cache, _text_cache):
+        for k in [k for k in list(c) if isinstance(k, tuple) and (k[0] == doc_id or (len(k) > 1 and k[1] == doc_id))]:
             c.pop(k, None)
 
 
@@ -413,8 +425,14 @@ def _read_json(path: Path, default=None):
 
 
 def _write_json(path: Path, data):
+    # flushed to the disk before it takes the place of the old file: a power cut leaves one of the two
+    # whole, not an empty one
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(json.dumps(data, ensure_ascii=False))
+        f.flush()
+        with contextlib.suppress(OSError):
+            os.fsync(f.fileno())
     tmp.replace(path)
 
 
@@ -583,6 +601,8 @@ async def _ingest(request: Request, upload: Path, name: str, dpi_v=None, units: 
         if not res.get("ok"):
             if not res:
                 return _err("Fișier respins: biblioteca de citire s-a oprit (fișier corupt sau construit special)")
+            if res.get("detail"):
+                logging.getLogger("drawcad").warning("upload rejected: %s", res["detail"])
             return _err(res.get("error") or "Fișier respins")
         doc_id = uuid.uuid4().hex
         d = DOCS / doc_id
@@ -710,7 +730,11 @@ def cleanup_expired(now: float | None = None) -> list[str]:
         if not d.is_dir() or not _ID_RE.match(d.name):
             continue
         meta = _read_json(d / "meta.json")
-        if meta is None:
+        if not isinstance(meta, dict):
+            if (d / "original.pdf").is_file():
+                # damaged metadata: the drawing and its annotations are still there, so nothing is deleted
+                logging.getLogger("drawcad").warning("cleanup: %s has unreadable metadata, kept", d.name)
+                continue
             # incomplete document (interrupted upload): cleaned up after a day
             last = d.stat().st_mtime
             if now - last < 86400:
@@ -718,7 +742,7 @@ def cleanup_expired(now: float | None = None) -> list[str]:
         elif now < _expires(meta):
             continue
         shutil.rmtree(d, ignore_errors=True)
-        _bytes_cache.pop(d.name, None)
+        _purge(d.name)
         removed.append(d.name)
     if removed:
         logging.getLogger("drawcad").info("cleanup: %d expired documents deleted", len(removed))
@@ -943,7 +967,7 @@ async def api_render(request: Request):
         scale = round(max(0.1, min(float(request.query_params.get("scale", "1")), 64)), 3)
         if (clip[2] - clip[0]) * (clip[3] - clip[1]) * scale * scale > CLIP_MAX_PX:
             return _err("Zonă prea mare")
-    key = (doc_id, n, scale, json.dumps(ink, sort_keys=True), ",".join(bk), clip)
+    key = (doc_id, n, scale, json.dumps(ink, sort_keys=True), ",".join(bk), clip, int(meta.get("lv", 0) or 0))
 
     def work():
         return _render_cache.get_or(key, lambda: pdfcore.render_png(_source(doc_id, n, ink), n, scale, ops, clip=clip))
@@ -1083,7 +1107,7 @@ async def api_preview(request: Request):
         scale = _cap_scale(p, scale)
     scale = round(max(0.1, scale), 3)
     ink = body.get("ink") or None
-    key = ("pv", doc_id, n, scale, json.dumps(ops, sort_keys=True), json.dumps(ink, sort_keys=True), clip)
+    key = ("pv", doc_id, n, scale, json.dumps(ops, sort_keys=True), json.dumps(ink, sort_keys=True), clip, int(_meta.get("lv", 0) or 0))
 
     def work():
         return _render_cache.get_or(key, lambda: pdfcore.render_png(_source(doc_id, n, ink if isinstance(ink, dict) else None), n, scale, ops, clip=clip))
@@ -1241,12 +1265,13 @@ async def api_dxf_layers(request: Request):
 async def api_snap(request: Request):
     doc_id = request.path_params["doc_id"]
     try:
-        n, _meta = _page_index(doc_id, request.path_params["n"])
+        n, meta = _page_index(doc_id, request.path_params["n"])
     except (ValueError, FileNotFoundError, IndexError):
         return _err("Pagină inexistentă", 404)
+    lv = int(meta.get("lv", 0) or 0)
 
     def work():
-        return _snap_cache.get_or((doc_id, n), lambda: _json_bytes(pdfcore.snap_points(_original(doc_id), n)))
+        return _snap_cache.get_or((doc_id, n, lv), lambda: _json_bytes(pdfcore.snap_points(_original(doc_id), n)))
 
     # geometry comes only from the original, which does not change: the browser may keep it
     return Response(await run_in_threadpool(work), media_type="application/json", headers={"Cache-Control": "private, max-age=3600"})
@@ -1351,7 +1376,8 @@ async def api_snap_scan(request: Request):
         return _err("Pagină inexistentă", 404)
     if meta["pages"][n].get("paths", 1) != 0:
         return _err("Pagina are geometrie vectorială: snap-ul obișnuit o folosește deja", 400)
-    cached = _snap_cache.get((doc_id, n, "scan"))
+    lv = int(meta.get("lv", 0) or 0)
+    cached = _snap_cache.get((doc_id, n, "scan", lv))
     if cached is not None:
         return Response(cached, media_type="application/json")
     # text read confidently by OCR (if it was already run) is kept out: letters are not geometry
@@ -1362,7 +1388,7 @@ async def api_snap_scan(request: Request):
     except ValueError as e:
         return _err(str(e), 500)
     body = _json_bytes(scansnap.to_snap(vec))
-    _snap_cache.get_or((doc_id, n, "scan"), lambda: body)
+    _snap_cache.get_or((doc_id, n, "scan", lv), lambda: body)
     return Response(body, media_type="application/json")
 
 
@@ -1372,10 +1398,11 @@ async def api_text(request: Request):
 
     doc_id = request.path_params["doc_id"]
     try:
-        n, _meta = _page_index(doc_id, request.path_params["n"])
+        n, meta = _page_index(doc_id, request.path_params["n"])
     except (ValueError, FileNotFoundError, IndexError):
         return _err("Pagină inexistentă", 404)
-    body = await run_in_threadpool(lambda: _text_cache.get_or((doc_id, n), lambda: _json_bytes({"items": ocrmod.native_text(_original(doc_id), n)})))
+    lv = int(meta.get("lv", 0) or 0)
+    body = await run_in_threadpool(lambda: _text_cache.get_or((doc_id, n, lv), lambda: _json_bytes({"items": ocrmod.native_text(_original(doc_id), n)})))
     return Response(body, media_type="application/json", headers={"Cache-Control": "private, max-age=3600"})
 
 
@@ -1888,7 +1915,7 @@ async def api_workspace(request: Request):
 
 def _set_ws_cookie(resp, request, token):
     secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
-    resp.set_cookie(WS_COOKIE, token, max_age=None if MODE == "session" else 365 * 86400, httponly=True, samesite="strict", secure=secure, path="/")
+    resp.set_cookie(WS_COOKIE, token, max_age=None if MODE == "session" else 365 * 86400, httponly=True, samesite="lax", secure=secure, path="/")
 
 
 routes = [
@@ -2018,6 +2045,8 @@ class SecurityMiddleware:
                 return await resp(scope, receive, send)
 
         new_cookie = None
+        cross = hdr.get("sec-fetch-site") == "cross-site"
+        path = scope.get("path", "")
         if MODE != "personal":
             # each browser has a secret code (HttpOnly cookie); its documents carry the hash of the code
             token = None
@@ -2029,7 +2058,13 @@ class SecurityMiddleware:
                 import secrets
 
                 token = secrets.token_urlsafe(24)
-                new_cookie = token
+                # a page opened from a link on another site may come without the cookie it has (one set as
+                # SameSite=Strict, by a version before 1.5.1): a new code here would replace the old one, and
+                # with it the documents. The page's own requests follow, and those do bring the cookie
+                if not cross and (path in ("/", "/index.html") or path.startswith("/api/")):
+                    new_cookie = token
+            elif path in ("/", "/index.html"):
+                new_cookie = token  # the same code again: renewed for a year, and Lax from now on
             st = scope.setdefault("state", {})
             st["ws"] = token
             st["owner"] = _owner_of(token)
@@ -2052,7 +2087,7 @@ class SecurityMiddleware:
                     headers.append((b"cache-control", b"no-cache"))
                 if new_cookie and b"set-cookie" not in have:
                     secure = scope.get("scheme") == "https" or hdr.get("x-forwarded-proto") == "https"
-                    c = f"{WS_COOKIE}={new_cookie}; Path=/; HttpOnly; SameSite=Strict"
+                    c = f"{WS_COOKIE}={new_cookie}; Path=/; HttpOnly; SameSite=Lax"
                     if MODE != "session":
                         c += f"; Max-Age={365 * 86400}"
                     if secure:

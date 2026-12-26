@@ -236,7 +236,7 @@ Dimensions do not change on calibration: they measure the drawing.
 
 **Keys and commands:** there are two modes, chosen in **Settings → Commands and menu → Keys and commands** or by typing the `ALIASEDIT` command.
 - **Direct keys** (default): one key starts a tool (table below). **Enter** opens the command line in the bottom bar: type `DLI`, `C`, `PL`… and press Space or Enter.
-- **AutoCAD commands:** type the command anywhere on the drawing. It appears in the command line, with suggestions, and **Space** or **Enter** starts it. Space or Enter with nothing typed repeats the last command, and ends a polyline. Space held + drag pans the sheet. In this mode you can also turn on **selection as in AutoCAD**: a click or a window adds to the selection, Shift removes.
+- **AutoCAD commands:** type the command anywhere on the drawing. It appears in the command line, with suggestions, and **Space** or **Enter** starts it. Space or Enter with nothing typed repeats the last command; during one it goes on as Enter does everywhere: it ends a polyline, OFFSET or TRIM, and runs the command (erase, move, copy) on the objects just selected. Space held + drag pans the sheet. In this mode you can also turn on **selection as in AutoCAD**: a click or a window adds to the selection, Shift removes.
 
 **Command history:** in the command line, arrow up / down browses previously used commands, most recent first, as in AutoCAD. The list appears above the command line and Enter starts the chosen one. In AutoCAD commands mode, arrow up works directly on the drawing when nothing is selected (with a selection, the arrows move it). Once you start typing, the arrows pick from the suggestions. The history keeps the last 50 commands, including those started from the toolbar or with keys, and is stored in the browser.
 
@@ -439,7 +439,7 @@ Every cell can be edited in the panel. **Update from dimensions** rebuilds the t
 - **In Recent** each document is a card with its first page as a small picture (made by the server once and kept until the page changes), its kind (PDF, IMG, DXF, DWG), the sheet, pages and annotations, when it was last used, how many days it has left and, when it has revision marks, its revision. With more than six documents a search field filters them by name. The bin button (on the card, when the mouse is over it) deletes it immediately.
 - **PDFs exported to your computer** are not affected by this cleanup.
 
-**Reopening:** a PDF exported with the editable layer can be reopened. The dimensions come back editable and the original is recovered from the file, so nothing gets drawn twice.
+**Reopening:** a PDF exported with the editable layer can be reopened. The dimensions come back editable and the original is recovered from the file, so nothing gets drawn twice. This also means that the file still holds what you removed from the original: if a removal must be final for the person who gets the PDF, export it without the editable layer.
 
 ### Pages: rotate, reorder, delete
 

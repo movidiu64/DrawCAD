@@ -858,7 +858,7 @@ def main(url, out):
         tabs = page.evaluate("window.cotare.tabs.map((t) => t.id)")
         assert len(tabs) >= 2, tabs
         cur = page.evaluate("window.cotare.doc.id")
-        other = [t for t in tabs if t != cur][-1]
+        other = [t for t in tabs if t not in (cur, export_id)][-1]  # not the exported PDF: its annotations are counted below
 
         def crowd():  # little room: the other tabs are behind the "N ▾" button
             return page.evaluate("document.getElementById('docTabs').classList.contains('crowd')")
@@ -1005,6 +1005,9 @@ def main(url, out):
         page.click("#cClose")
         page.wait_for_function("window.cotare.doc === null")
 
+        _editor_safety(b, url, sample)
+        print("Editor safety: OK")
+
         # English interface
         page.evaluate("localStorage.setItem('drawcad.lang', 'en')")
         page.goto(url)
@@ -1029,6 +1032,117 @@ def main(url, out):
     print("TEXT:", " | ".join(t for t in txt.split() if t))
     assert "Ø30" not in txt.split(), "the Ø30 text should have been removed from the original"
     print("CONSOLE ERRORS:", errors or "none")
+
+
+def _editor_safety(browser, url, sample):
+    """What must not lose or mix up work: another tab during a page change, a failed page change, a command
+    left open on another page; and the keys after a click on a button or a checkbox. In its own window
+    (an empty workspace), in English."""
+    ctx = browser.new_context(viewport={"width": 1600, "height": 1000}, bypass_csp=True)
+    page = ctx.new_page()
+    page.set_default_timeout(30000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url)
+    page.evaluate("localStorage.setItem('drawcad.lang', 'en'); localStorage.setItem('drawcad.tips', '1')")
+    page.goto(url)
+    js = page.evaluate
+    count = "window.cotare.annots.length"
+
+    def open_sample():
+        old = js("window.cotare.doc && window.cotare.doc.id")
+        page.set_input_files("#fileInput", str(sample))
+        page.wait_for_function("(o) => window.cotare.doc && window.cotare.doc.id !== o", arg=old)
+        return js("window.cotare.doc.id")
+
+    def at(x, y):
+        return js("([x, y]) => { const r = document.getElementById('canvas').getBoundingClientRect(); const q = window.cotare.view.toScreen([x, y]); return [q[0] + r.left, q[1] + r.top]; }", [x * MM, y * MM])
+
+    def line(x0, y0, x1, y1):
+        js("window.cotare.setTool('line')")
+        page.mouse.click(*at(x0, y0))
+        page.mouse.click(*at(x1, y1))
+        js("window.cotare.setTool('select'); window.cotare.select(null)")
+
+    first = open_sample()
+    # the first page fills the editor as Fit does (it was measured while the start page was still shown)
+    z = js("(() => { const v = window.cotare.view; const z = v.zoom; v.fit(); return [z, v.zoom]; })()")
+    assert abs(z[0] - z[1]) < 1e-6, z
+    js("Object.assign(window.cotare.snapCfg, { on: false, polar: false, tracking: false }); window.cotare.syncSnapUi()")
+    # questions of a command in English
+    js("window.cotare.setTool('offset')")
+    assert page.inner_text("#cmdPrompt").startswith("Offset distance") and "through" in page.inner_text("#cmdPrompt"), page.inner_text("#cmdPrompt")
+    page.keyboard.press("Escape")
+    js("window.cotare.setTool('select')")
+    line(20, 20, 60, 20)
+    line(20, 30, 60, 30)
+    assert js(count) == 2
+    # Undo clicked with the mouse, then Enter: the key is not a second Undo
+    page.click("#btnUndo")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(100)
+    assert js(count) == 1
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    # a checkbox of the status bar clicked during a command: the length typed next goes to the drawing
+    js("window.cotare.setTool('line')")
+    page.mouse.click(*at(20, 40))
+    page.click("label:has(#stOrtho)")
+    page.mouse.move(*at(50, 41))
+    page.keyboard.type("25")
+    page.keyboard.press("Enter")
+    page.wait_for_function(f"{count} === 2")
+    page.click("label:has(#stOrtho)")
+    js("window.cotare.setTool('select')")
+    # AutoCAD mode: E, a click on an object, Space erases it
+    js("window.cotare.applyKeyCfg({ ...window.cotare.keyCfg, mode: 'autocad' })")
+    js("window.cotare.select(null); window.cotare.runCommand('erase')")
+    page.mouse.click(*at(35, 20))
+    page.keyboard.press("Space")
+    page.wait_for_function(f"{count} === 1 && !window.cotare.selPrompt")
+    js("window.cotare.applyKeyCfg({ ...window.cotare.keyCfg, mode: 'direct' })")
+    # an ordinate row left waiting for its place on another page is dropped, not made with missing points
+    js("window.cotare.setTool('dimOrd')")
+    page.mouse.click(*at(20, 60))
+    page.mouse.click(*at(50, 60))
+    page.keyboard.press("Enter")
+    page.wait_for_function("window.cotare.placing")
+    page.keyboard.press("PageDown")
+    page.wait_for_function("window.cotare.page === 1 && !window.cotare.placing")
+    page.mouse.click(*at(100, 100))
+    assert js(count) == 1
+    js("window.cotare.setTool('select'); window.cotare.setPage(0)")
+    page.wait_for_function("!window.cotare.saveTimer && !window.cotare.hasUnsaved()")
+    # a tab clicked while a page is being rotated: each document keeps its own annotations and pages
+    second = open_sample()
+    line(20, 20, 60, 20)
+    line(20, 30, 60, 30)
+    held = []
+    page.route(f"**/api/doc/{second}/pages", lambda r: held.append(r))
+    js("window.cotare.pageOp({ op: 'rotate', pages: [0], delta: 90 }); 0")
+    while not held:
+        page.wait_for_timeout(50)
+    js("(id) => { window.cotare.switchDoc(id); }", first)
+    page.wait_for_timeout(500)
+    held[0].continue_()
+    page.wait_for_function("(id) => window.cotare.doc.id === id", arg=first)
+    page.unroute(f"**/api/doc/{second}/pages")
+    saved = js("(ids) => Promise.all(ids.map((id) => fetch('api/doc/' + id).then((r) => r.json()).then((j) => [j.state.annots.length, j.pages[0].w > j.pages[0].h])))", [first, second])
+    assert js(count) == 1 and saved[0][0] == 1 and saved[1][0] == 2 and saved[0][1] != saved[1][1], (js(count), saved)
+    # a page change the server never answered: the edit made just before it is saved all the same
+    page.route("**/api/doc/*/pages", lambda r: r.abort())
+    line(20, 80, 60, 80)
+    msg = js("window.cotare.pageOp({ op: 'rotate', pages: [0], delta: 90 }).then(() => '', (e) => e.message)")
+    assert msg and "Failed to fetch" not in msg, msg
+    page.unroute("**/api/doc/*/pages")
+    page.wait_for_function("!window.cotare.saveTimer && !window.cotare.hasUnsaved()")
+    assert js("(id) => fetch('api/doc/' + id).then((r) => r.json()).then((j) => j.state.annots.length)", first) == 2
+    # the server does not answer: the tab stays (only a deleted document loses it)
+    page.route(f"**/api/doc/{second}", lambda r: r.abort())
+    js("(id) => window.cotare.switchDoc(id)", second)
+    assert js("window.cotare.tabs.length") == 2 and js("window.cotare.doc.id") == first
+    assert not errors, errors
+    ctx.close()
 
 
 def _make_dxf(path):

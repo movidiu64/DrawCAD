@@ -626,5 +626,33 @@ class DxfToPdfTest(unittest.TestCase):
             dxfin.dxf_to_pdf(b"0\nSECTION\n2\nENTITIES\n0\nLINE\n10\nabc\n")
 
 
+class TextFidelityTest(unittest.TestCase):
+    def test_source_export_keeps_the_encoding_of_the_version(self):
+        """Up to R2004 a DXF is in its code page, from R2007 on in UTF-8."""
+        txt = "Ø25 ±0,1 45° Bucșă"
+        for ver in ("R2000", "R2004", "R2010"):
+            doc = ezdxf.new(ver, setup=True, units=4)
+            doc.modelspace().add_text(txt, height=5)
+            doc.modelspace().add_line((0, 0), (100, 0))
+            raw = io.StringIO()
+            doc.write(raw)
+            out, _n = dxfin.export_source(raw.getvalue().encode(doc.output_encoding, errors="dxfreplace"), [])
+            back, _aud = dxfin.load(out)
+            self.assertEqual([t.dxf.text for t in back.modelspace().query("TEXT")], [txt], ver)
+
+    def test_stacked_tolerance_without_the_space(self):
+        """LibreDWG writes "\\S+0.1^-0.2;" as the DWG has it: the minus must not be lost."""
+        for ins in ("+0.1^-0.2", "+0.1^ -0.2"):
+            doc = ezdxf.new("R2000", setup=True, units=4)
+            blk = doc.blocks.new("B")
+            for where, y in ((doc.modelspace(), 0), (blk, 40)):
+                where.add_mtext(f"\\A1;%%c25\\S{ins};", dxfattribs={"char_height": 5, "insert": (0, y), "width": 80})
+            doc.modelspace().add_blockref("B", (0, 0))
+            pdf, _info = dxfin.dxf_to_pdf(to_bytes(doc))
+            page = pdfium.PdfDocument(pdf)[0]
+            text = page.get_textpage().get_text_range()
+            self.assertEqual((text.count("+0.1"), text.count("-0.2"), text.count("k")), (2, 2, 0), (ins, text))
+
+
 if __name__ == "__main__":
     unittest.main()

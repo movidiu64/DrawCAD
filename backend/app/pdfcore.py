@@ -327,6 +327,67 @@ def _push_inherited(po):
             node = node.get("/Parent")
 
 
+def _own_boxes(pdf_bytes: bytes) -> list[tuple[bool, bool]]:
+    """Per page: does PDFium see a media box / a crop box on the page itself?"""
+    with PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(pdf_bytes)
+        try:
+            out = []
+            v = [ctypes.c_float() for _ in range(4)]
+            for i in range(len(doc)):
+                page = doc[i]
+                out.append(tuple(bool(get(page.raw, *map(ctypes.byref, v))) for get in (R.FPDFPage_GetMediaBox, R.FPDFPage_GetCropBox)))
+                page.close()
+            return out
+        finally:
+            doc.close()
+
+
+def normalize_boxes(pdf_bytes: bytes) -> bytes:
+    """Page boxes as PDFium's API expects them: written on the page itself (it does not see a box inherited
+    from the page tree and falls back to Letter: the page came out distorted), with the corners in order,
+    and the crop box inside the media box. A PDF whose boxes are already so stays byte-for-byte the same."""
+    changed = False
+    # asked from PDFium: qpdf copies inherited boxes to the pages as soon as it opens the file
+    own = _own_boxes(pdf_bytes)
+    with pikepdf.open(io.BytesIO(pdf_bytes)) as pk:
+        for i, page in enumerate(pk.pages):
+            po = page.obj
+            _push_inherited(po)
+            seen = own[i] if i < len(own) else (True, True)
+            changed = changed or ("/MediaBox" in po and not seen[0]) or ("/CropBox" in po and not seen[1])
+
+            def box(key):
+                try:
+                    v = [float(x) for x in po[key]]
+                except (KeyError, TypeError, ValueError):
+                    return None
+                if len(v) != 4 or not all(math.isfinite(x) for x in v):
+                    return None
+                return [min(v[0], v[2]), min(v[1], v[3]), max(v[0], v[2]), max(v[1], v[3])]
+
+            media = box("/MediaBox") or [0.0, 0.0, 612.0, 792.0]
+            crop = box("/CropBox")
+            if crop:
+                crop = [max(crop[0], media[0]), max(crop[1], media[1]), min(crop[2], media[2]), min(crop[3], media[3])]
+                if crop[2] - crop[0] <= 0 or crop[3] - crop[1] <= 0:
+                    crop = None  # outside the sheet: the whole sheet is shown
+            for key, want in (("/MediaBox", media), ("/CropBox", crop)):
+                if want is None:
+                    if key in po:
+                        del po[key]
+                        changed = True
+                    continue
+                if key not in po or [float(x) for x in po[key]] != want:
+                    po[key] = pikepdf.Array(want)
+                    changed = True
+        if not changed:
+            return pdf_bytes
+        out = io.BytesIO()
+        pk.save(out)
+        return out.getvalue()
+
+
 def apply_layout(pdf_bytes: bytes, layout: list[dict]) -> bytes:
     """The PDF with the pages in the given order, additionally rotated (`rot`, degrees clockwise) and without
     the missing ones. Page content is not touched, so object ids stay the same."""
@@ -1283,7 +1344,22 @@ def _new_cut_path(src, runs, scale):
     return obj
 
 
-def _apply_removals_page(page: pdfium.PdfPage, ops: list[dict]) -> dict:
+def _plain_colors(page_raw) -> None:
+    """The colors of the page's own paths and texts written again as plain RGB. PDFium draws ICC, CMYK, spot
+    and indexed colors correctly, but leaves them out when it rewrites the page's content (after a removal):
+    everything drawn in them came out black, a white ICC background included."""
+    for i in range(R.FPDFPage_CountObjects(page_raw)):
+        obj = R.FPDFPage_GetObject(page_raw, i)
+        if R.FPDFPageObj_GetType(obj) not in (R.FPDF_PAGEOBJ_PATH, R.FPDF_PAGEOBJ_TEXT):
+            continue
+        for get, put in ((R.FPDFPageObj_GetStrokeColor, R.FPDFPageObj_SetStrokeColor),
+                         (R.FPDFPageObj_GetFillColor, R.FPDFPageObj_SetFillColor)):
+            r, g, b, a = (ctypes.c_uint() for _ in range(4))
+            if get(obj, ctypes.byref(r), ctypes.byref(g), ctypes.byref(b), ctypes.byref(a)):
+                put(obj, r.value, g.value, b.value, a.value)
+
+
+def _apply_removals_page(page: pdfium.PdfPage, ops: list[dict], before_write=None) -> dict:
     """ops: [{"mode": "objects", "ids": [...]}, {"mode": "text"|"zone", "rect": [...]}]
 
     In "zone" mode, lines that pass only partly through the zone are cut at its edge: they are replaced
@@ -1292,7 +1368,8 @@ def _apply_removals_page(page: pdfium.PdfPage, ops: list[dict]) -> dict:
 
     Objects inside a Form XObject (blocks) are not modified: PDFium rewrites the form's
     resources without its content, and text in the block loses its font. They are reported as
-    "locked" and can only be covered."""
+    "locked" and can only be covered. `before_write` is called with the page once the objects are gone,
+    before PDFium rewrites its content."""
     g = PageGeo.of(page)
     targets = {}
     cuts = {}
@@ -1392,6 +1469,9 @@ def _apply_removals_page(page: pdfium.PdfPage, ops: list[dict]) -> dict:
             if oid not in cuts:
                 report["removed"] += 1
     if targets or recolored:
+        if before_write:
+            before_write(page)
+        _plain_colors(page.raw)
         R.FPDFPage_GenerateContent(page.raw)
     # for the DXF export of a drawing opened from DXF: which original objects went (whole or cut)
     report["_gone"] = sorted(o for o in targets if o not in cuts)
@@ -1486,22 +1566,58 @@ def _is_hidden(obj, typ) -> bool:
     return False
 
 
+DRIFT_PX = 1000  # longer side of the renders compared after a removal
+DRIFT_SHARE = 2e-4  # share of clearly different pixels from which the page counts as changed
+
+
+def _small_render(page: pdfium.PdfPage):
+    w, h = page.get_size()
+    bmp = page.render(scale=min(2.0, DRIFT_PX / max(w, h, 1)), rev_byteorder=True)
+    try:
+        return np.array(_bitmap_array(bmp))
+    finally:
+        bmp.close()
+
+
+def _drifted(a, b) -> bool:
+    """Do two renders of a page differ in more than antialiasing?"""
+    if a.shape != b.shape:
+        return True
+    diff = np.abs(a[..., :3].astype(np.int16) - b[..., :3].astype(np.int16)).max(axis=2) > 48
+    return float(diff.mean()) > DRIFT_SHARE
+
+
 def apply_removals(pdf_bytes: bytes, removals: dict[int, list[dict]]) -> tuple[bytes, dict]:
+    """The PDF without the removed objects, and a report per page. `drift` in a report: the rewritten page
+    no longer looks as in the editor (PDFium cannot write back some things, such as gradients or letter
+    spacing), so the user has to be told."""
     with PDFIUM_LOCK:
         doc = pdfium.PdfDocument(pdf_bytes)
         try:
             reports = {}
+            seen = {}
             for idx, ops in removals.items():
                 if not ops:
                     continue
                 page = doc[int(idx)]
-                reports[int(idx)] = _apply_removals_page(page, ops)
+                reports[int(idx)] = _apply_removals_page(page, ops, lambda p, i=int(idx): seen.update({i: _small_render(p)}))
                 page.close()
             out = io.BytesIO()
             doc.save(out)
-            return out.getvalue(), reports
         finally:
             doc.close()
+        data = out.getvalue()
+        if seen:
+            doc = pdfium.PdfDocument(data)
+            try:
+                for idx, was in seen.items():
+                    page = doc[idx]
+                    if _drifted(was, _small_render(page)):
+                        reports[idx]["drift"] = 1
+                    page.close()
+            finally:
+                doc.close()
+        return data, reports
 
 
 # ---------------------------------------------------------------- export

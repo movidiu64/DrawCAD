@@ -6,6 +6,7 @@ import { Snapper } from "../osnap.js";
 import * as dlg from "../dialogs.js";
 import { applyPageOp } from "../pages.js";
 import { tr } from "../i18n.js";
+import { TOOL_BY_ID } from "../tools.js";
 import { $, esc } from "./util.js";
 import { scaleText } from "../tblock.js";
 import { fmtNum } from "../annots.js";
@@ -16,6 +17,8 @@ export class Documents {
     dlg.toast(`Se deschide ${file.name}…`, 15000);
     try {
       const meta = await api.openFile(file, dpi);
+      await this.pageIdle();
+      this._loadSeq = (this._loadSeq || 0) + 1; // a tab still loading does not replace it
       this.setDoc(meta, meta.state);
       const rm = meta.removed || {};
       const names = { javascript: "JavaScript", actiuni: "acțiuni automate", atasamente: "fișiere atașate", adnotari: "adnotări multimedia", xfa: "formular XFA" };
@@ -57,12 +60,24 @@ export class Documents {
   }
 
   async loadDoc(id, silent) {
+    // two tabs clicked quickly: only the last one asked for is shown, whichever answer comes first
+    const seq = this._loadSeq = (this._loadSeq || 0) + 1;
     try {
       const meta = await api.getDoc(id);
+      await this.pageIdle();
+      if (seq !== this._loadSeq) return;
       this.setDoc(meta, meta.state);
     } catch (e) {
-      if (!silent) dlg.toast(`Documentul nu mai există: ${e.message}`);
-      localStorage.removeItem("cotare.lastDoc");
+      const gone = e.status === 404;
+      if (gone) {
+        // deleted or expired: its tab goes; with any other error (server down) the document is still there
+        if (!silent) dlg.toast(`Documentul nu mai există: ${e.message}`);
+        if (localStorage.getItem("cotare.lastDoc") === id) localStorage.removeItem("cotare.lastDoc");
+        this.forgetTab(id);
+      }
+      if (seq !== this._loadSeq) return;
+      this._tabFrom = null;
+      if (!gone) dlg.toast(`Documentul nu s-a putut deschide: ${e.message}`, 6000);
     }
   }
 
@@ -86,6 +101,7 @@ export class Documents {
     if (!(state && state.settings && state.settings.scale) && meta.dxf && meta.dxf.pages && meta.dxf.pages[0]) {
       this.settings.scale = meta.dxf.pages[0].scale;
     }
+    this.dropBroken();
     this.ocr = new Map(); // page → OCR result (null = not recognized yet)
     this.ocrPages = new Set(meta.ocrPages || []);
     this.hit = null;
@@ -101,11 +117,56 @@ export class Documents {
     $("docName").textContent = meta.name;
     $("docMeta").textContent = `${{ image: "imagine", dxf: "DXF", dwg: "DWG" }[meta.kind] || "PDF"} · ${meta.pages.length} ${meta.pages.length === 1 ? "pagină" : "pagini"}`;
     document.title = `${meta.name} — DrawCAD`;
-    this.setPage(0);
+    // first the editor in place of the start page, so that the page is fitted to its real size
     this.updateButtons();
+    this.view.resize();
+    this.setPage(0);
+    this.updateButtons(); // the scale of the first page (DXF / DWG)
     this.enterDoc(meta);
     // the first document ever opened here: three short tips (rail, command line, panel), once
     setTimeout(() => dlg.firstRunTips(), 600);
+  }
+
+  /** Annotations that cannot be drawn (left by an older version's error) are taken out: a single one
+   *  stops the drawing of its page, the list and the export. */
+  dropBroken() {
+    const n = this.annots.length;
+    this.annots = this.annots.filter((a) => {
+      try {
+        this.builtOf(a);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    });
+    const bad = n - this.annots.length;
+    if (bad) setTimeout(() => dlg.toast(bad === 1 ? "O adnotare deteriorată a fost scoasă din desen." : `${bad} adnotări deteriorate au fost scoase din desen.`, 6000), 0);
+  }
+
+  /** Another page is shown: the command in progress drops its points (they are on the page left), the
+   *  tool stays. MOVE / COPY end, since their objects are on that page too. */
+  dropCommandPoints() {
+    if (this.drag && this.drag.pushed) this.scheduleSave(); // an object dragged when the page changed
+    this.drag = null;
+    if (this.tool === "moveSel" || this.tool === "copySel") {
+      this.setTool("select");
+      return;
+    }
+    this.clicks = [];
+    this.placing = false;
+    this.rectStart = null;
+    this.chain = null;
+    this.cmdState = {};
+    this.pointMod = null;
+    this.snapOverride = null;
+    this.hotGrip = null;
+    if (this.selPrompt) this.selPrompt.fence = null;
+    this.lastMeasure = null;
+    if (this.dyn) this.dynReset();
+    if ($("dynBox")) $("dynBox").hidden = true;
+    this.view.overlay = null;
+    this.setHint(TOOL_BY_ID[this.tool].hint);
+    this.updateCmdPrompt();
   }
 
   setPage(n) {
@@ -113,9 +174,9 @@ export class Documents {
     if (this.compare && this.compare.page !== n) this.compare = null;
     if (this.cmpPick && this.cmpPick.page !== n) this.cmpPick = null;
     this.page = n;
-    this.clicks = [];
     this.selectedId = null;
     this.sel = new Set();
+    this.dropCommandPoints();
     const p = this.doc.pages[n];
     // a drawing opened from DXF / DWG: each layout has its own scale, the tools follow the page shown
     if (this.doc.dxf) {
@@ -131,11 +192,19 @@ export class Documents {
     this.snapper = new Snapper();
     this.clearAcq();
     this.pageTextBoxes(n);
+    const shown = this.pageKey(n);
     api.snap(this.doc.id, n, this.doc.lv || 0).then((s) => {
-      if (this.page === n) this.snapper = new Snapper(s);
-      if (this.page === n && this.snapCfg.scan) this.loadScanSnap(n);
+      // a late answer: another document, another page or the page before a rotation
+      if (this.pageKey() !== shown) return;
+      this.snapper = new Snapper(s);
+      if (this.snapCfg.scan) this.loadScanSnap(n);
     }).catch(() => {});
     if (this.showOcr && this.ocrPages.has(n)) this.loadOcr(n).catch(() => {});
+  }
+
+  /** What is on screen: the document, its page and the version of the page layout. */
+  pageKey(n = this.page) {
+    return this.doc ? `${this.doc.id}:${n}:${this.doc.lv || 0}` : "";
   }
 
   /** Layers of a drawing opened from DXF / DWG, hidden or shown again: the server leaves them out of
@@ -143,7 +212,9 @@ export class Documents {
   async setDxfHidden(hidden, colors = !!(this.doc && this.doc.dxf && this.doc.dxf.colors)) {
     if (!this.doc || !this.doc.dxf) return;
     if (colors && !this.doc.dxf.colors) dlg.toast("Desenul se reface color…", 4000);
-    const res = await api.dxfLayers(this.doc.id, hidden, colors);
+    const doc = this.doc;
+    const res = await api.dxfLayers(doc.id, hidden, colors);
+    if (this.doc !== doc) return; // another tab meanwhile: read from the server when it is shown again
     this.doc.dxf.hidden = res.hidden;
     this.doc.dxf.colors = res.colors;
     this.doc.lv = res.lv;
@@ -178,11 +249,11 @@ export class Documents {
   /** Snap on a scan (option): the page is vectorized on the server once, then cached. */
   loadScanSnap(n = this.page) {
     if (!this.doc || !this.isScanPage(n)) return;
-    const key = `${this.doc.id}:${n}`;
+    const key = this.pageKey(n);
     this.scanSnaps = this.scanSnaps || new Map();
     const have = this.scanSnaps.get(key);
     if (have) {
-      if (have.data && this.page === n) this.snapper = new Snapper(have.data);
+      if (have.data && this.pageKey() === key) this.snapper = new Snapper(have.data);
       return;
     }
     const entry = { data: null };
@@ -190,7 +261,7 @@ export class Documents {
     dlg.toast("Snap pe scanare: pagina se vectorizează (o dată, poate dura un minut)…", 6000);
     api.snapScan(this.doc.id, n).then((data) => {
       entry.data = data;
-      if (this.page === n && this.snapCfg.scan) this.snapper = new Snapper(data);
+      if (this.pageKey() === key && this.snapCfg.scan) this.snapper = new Snapper(data);
       dlg.toast(`Snap pe scanare: gata — ${data.segs.length} linii, ${data.arcs.length} arce și cercuri`);
     }).catch((e) => {
       this.scanSnaps.delete(key);
@@ -215,8 +286,11 @@ export class Documents {
   /** Recognized text of page n (from cache, from the server, or — with run — recognized now). */
   async loadOcr(n, run = false, force = false) {
     if (!run && this.ocr.has(n)) return this.ocr.get(n);
-    const r = run ? await api.runOcr(this.doc.id, n, force) : await api.getOcr(this.doc.id, n);
+    const doc = this.doc;
+    const lv = doc.lv;
+    const r = run ? await api.runOcr(doc.id, n, force) : await api.getOcr(doc.id, n);
     const v = r.ocr || null;
+    if (this.doc !== doc || doc.lv !== lv) return v; // not the page on screen any more
     this.ocr.set(n, v);
     if (v) this.ocrPages.add(n);
     this.view.redraw();
@@ -298,24 +372,44 @@ export class Documents {
 
   /** Rotating / deleting / moving / scaling pages: annotations are transformed along with the page,
    *  and the server receives the new state together with the operation. The operation is a history step:
-   *  the entry holds the page layout, annotations and settings from before it, so Ctrl+Z brings the
-   *  pages back (a deleted page too: the uploaded file never changes).
-   *  `hist` = an entry from the history being undone / redone: { pages, annots, settings, page, stack }. */
+   *  the entry holds the page layout and annotations from before it, so Ctrl+Z brings the pages back
+   *  (a deleted page too: the uploaded file never changes), and how much the drawing scale changed
+   *  with the sheet (`scale`); the other settings are not history, they stay as they are now.
+   *  Until the server answers the editor takes no input: an edit made meanwhile would be lost.
+   *  `hist` = an entry from the history being undone / redone: { pages, annots, scale, page, stack }. */
   async pageOp(op, hist = null) {
     if (!this.doc || this._pageBusy) return;
+    const doc = this.doc;
     const n = this.doc.pages.length;
     const full = { ...op, count: n, sizes: this.doc.pages.map((p) => [p.w, p.h]) };
     const S = this.S();
     const annots = hist ? hist.annots : applyPageOp(this.annots, full, S, this.measure);
-    const before = { annots: this.annots, settings: this.settings, page: this.page };
+    const before = { annots: this.annots, page: this.page };
+    // sheet enlarged k times: the same real dimension means k times more paper mm
+    let rescale = hist ? hist.scale : null;
+    const whole = op.pages == null || new Set(op.pages).size === n;
+    if (!hist && op.op === "scale") {
+      const src = this.doc.pages.filter((p, i) => p.src != null && (op.pages == null || op.pages.includes(i))).map((p) => p.src);
+      rescale = { k: 1 / op.factor, whole, src };
+    }
+    const settings = this.rescaled(rescale);
+    let idle;
+    this._pageIdle = new Promise((ok) => { idle = ok; });
     this._pageBusy = true;
+    $("app").inert = true;
+    const pending = !!this.saveTimer;
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
     try {
-      // sheet enlarged k times: the same real dimension means k times more paper mm
-      let settings = hist ? hist.settings : this.settings;
-      if (!hist && op.op === "scale" && (op.pages == null || n === 1)) settings = { ...settings, scale: (Number(settings.scale) || 1) / op.factor };
-      const res = await api.pageOp(this.doc.id, { ...op, state: { ...this.stateJson(), settings, annots } });
+      // a save on its way would reach the server after the operation and undo its annotations
+      await this.saveDone(doc.id);
+      const res = await api.pageOp(doc.id, { ...op, state: { ...this.stateJson(), settings, annots } });
+      if (this.unsaved && this.unsaved.delete(doc.id)) this.keepUnsaved();
+      if (this.doc !== doc) {
+        // closed meanwhile: what was kept of it is from before the operation
+        if (this._sessions) this._sessions.delete(doc.id);
+        return;
+      }
       this.annots = annots;
       // a comparison drawn for the page before the change would no longer line up
       if (this.compare) this.endCompare();
@@ -324,7 +418,7 @@ export class Documents {
         this._S = null;
       }
       // the step for the other direction: the layout the server had before, with what we had
-      const entry = JSON.stringify({ pages: res.prev, annots: before.annots, settings: before.settings, page: before.page });
+      const entry = JSON.stringify({ pages: res.prev, annots: before.annots, scale: rescale && { ...rescale, k: 1 / rescale.k }, page: before.page });
       if (hist) hist.stack.push(entry);
       else {
         this.undo.push(entry);
@@ -352,15 +446,40 @@ export class Documents {
       this.setPage(Math.min(Math.max(0, pg), res.pages.length - 1));
       this.panel.render();
       this.updateButtons();
+      if (!hist && op.op === "scale" && !whole && !this.doc.dxf) {
+        dlg.toast("Scara desenului e una pentru tot documentul: verific-o la cotele de pe paginile cu foaia schimbată.", 7000);
+      }
+    } catch (e) {
+      // nothing changed on the server: an edit that waited for its save is still to be sent
+      if (this.doc === doc && (pending || this.unsavedState(doc.id))) this.scheduleSave();
+      throw e;
     } finally {
       this._pageBusy = false;
+      $("app").inert = false;
+      idle();
     }
+  }
+
+  /** Resolves when no page operation waits for its answer: another document is shown only then. */
+  pageIdle() {
+    return this._pageBusy ? this._pageIdle : Promise.resolve();
+  }
+
+  /** The settings after the sheet changed size: r = { k (scale factor), whole (every page), src (the
+   *  uploaded pages changed: a DXF / DWG keeps the scales set by hand per layout) } or null. */
+  rescaled(r) {
+    const s = this.settings;
+    if (!r) return s;
+    const out = { ...s };
+    if (r.whole) out.scale = (Number(s.scale) || 1) * r.k;
+    if (s.scaleBySrc) out.scaleBySrc = Object.fromEntries(Object.entries(s.scaleBySrc).map(([src, v]) => [src, r.src.map(String).includes(src) ? v * r.k : v]));
+    return out;
   }
 
   /** Undo / redo of a page operation: puts back the layout of a history entry (see pageOp). */
   pageHistory(entry, stack, back) {
     const st = JSON.parse(entry);
-    this.pageOp({ op: "layout", layout: st.pages }, { annots: st.annots, settings: st.settings, page: st.page, stack }).catch((e) => {
+    this.pageOp({ op: "layout", layout: st.pages }, { annots: st.annots, scale: st.scale, page: st.page, stack }).catch((e) => {
       back.push(entry);
       this.updateButtons();
       dlg.toast(e.message);

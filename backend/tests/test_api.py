@@ -1033,6 +1033,116 @@ class ApiTest(unittest.TestCase):
         got = self.req("GET", f"/api/doc/{keep['id']}")
         self.assertGreater(got["expires"], time.time() + (m.RETENTION_DAYS - 1) * 86400)
 
+    def test_cleanup_keeps_a_document_with_damaged_metadata(self):
+        from app import main as m
+        for damaged in ("", "[]", '{"id": '):
+            meta = self.open_sample()
+            d = Path(TMP) / "docs" / meta["id"]
+            (d / "meta.json").write_text(damaged, "utf-8")
+            self.assertNotIn(meta["id"], m.cleanup_expired(time.time() + 400 * 86400))
+            self.assertTrue((d / "original.pdf").is_file())
+            m.shutil.rmtree(d)
+
+    def test_render_started_before_a_rotation_is_not_kept(self):
+        """A page still being computed while it is rotated must not come back as the rotated page."""
+        from app import main as m
+        meta = self.open_sample()
+        doc = meta["id"]
+        before = m._original(doc)
+        started, go = threading.Event(), threading.Event()
+        real = pdfcore.apply_layout
+
+        def slow(data, lay):
+            out = real(data, lay)
+            if not started.is_set():
+                started.set()
+                go.wait(10)
+            return out
+
+        self.req("POST", f"/api/doc/{doc}/pages", {"op": "rotate", "pages": [0], "delta": 90})
+        m._purge(doc)
+        pdfcore.apply_layout = slow
+        try:
+            t = threading.Thread(target=lambda: m._original(doc))
+            t.start()
+            self.assertTrue(started.wait(10))
+            self.req("POST", f"/api/doc/{doc}/pages", {"op": "rotate", "pages": [0], "delta": 90})
+            go.set()
+            t.join(10)
+        finally:
+            go.set()
+            pdfcore.apply_layout = real
+        self.assertEqual(pdfcore.open_info(m._original(doc))["pages"][0]["rot"], 180)
+        self.assertNotEqual(before, m._original(doc))
+
+    def test_boxes_are_normalized_on_upload(self):
+        """Boxes inherited from the page tree, corners in the wrong order, a crop box larger than the sheet."""
+        import pikepdf
+        def variant(change):
+            with pikepdf.open(self.sample) as pk:
+                po = pk.Root.Pages.Kids[0]  # not through pk.pages, which copies inherited boxes to the pages
+                change(pk, po, [float(v) for v in po.MediaBox])
+                out = io.BytesIO()
+                pk.save(out)
+                return out.getvalue()
+
+        def inherited(pk, po, mb):
+            pk.Root.Pages.MediaBox = pikepdf.Array(mb)
+            del po["/MediaBox"]
+
+        def swapped(_pk, po, mb):
+            po.MediaBox = pikepdf.Array([mb[2], mb[3], mb[0], mb[1]])
+
+        def big_crop(_pk, po, mb):
+            po.CropBox = pikepdf.Array([mb[0] - 50, mb[1] - 50, mb[2] + 50, mb[3] + 50])
+
+        want = pdfcore.open_info(self.sample.read_bytes())["pages"][0]
+        plain = self.sample.read_bytes()
+        self.assertIs(pdfcore.normalize_boxes(plain), plain)
+        for change in (inherited, swapped, big_crop):
+            meta = self.req("POST", "/api/open", variant(change), {"X-Filename": "a.pdf"})
+            got = meta["pages"][0]
+            self.assertEqual((round(got["w"]), round(got["h"])), (round(want["w"]), round(want["h"])), change.__name__)
+
+    def test_removal_keeps_icc_and_cmyk_colors(self):
+        """PDFium rewrites the page after a removal; colors it cannot write back must not turn black."""
+        import pikepdf
+        from PIL import ImageCms
+        pk = pikepdf.new()
+        pg = pk.add_blank_page(page_size=(400, 300))
+        icc = pk.make_stream(ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes())
+        icc.N = 3
+        pg.Resources = pikepdf.Dictionary(ColorSpace=pikepdf.Dictionary(C0=pikepdf.Array([pikepdf.Name.ICCBased, icc])))
+        pg.Contents = pk.make_stream(b"/C0 cs 1 1 1 sc 0 0 400 300 re f\n0 0 0 RG 50 50 m 200 50 l S\n"
+                                     b"/C0 cs 0 0 1 sc 50 150 40 40 re f\n0 1 1 0 k 150 150 40 40 re f\n")
+        out = io.BytesIO()
+        pk.save(out)
+        data, rep = pdfcore.apply_removals(out.getvalue(), {0: [{"mode": "objects", "ids": ["1"]}]})
+        self.assertEqual(rep[0]["removed"], 1)
+        self.assertNotIn("drift", rep[0])
+        im = Image.open(io.BytesIO(pdfcore.render_png(data, 0, 1))).convert("RGB")
+        self.assertEqual(im.getpixel((100, 250)), (255, 255, 255))  # the removed line, on a white page
+        r, g, b = im.getpixel((70, 130))
+        self.assertTrue(b > 200 and r < 60 and g < 60, (r, g, b))
+        r, g, b = im.getpixel((170, 130))
+        self.assertTrue(r > 200 and g < 90 and b < 90, (r, g, b))
+
+    def test_removal_reports_a_page_that_changed(self):
+        """A gradient is lost when the page is rewritten: the report says so."""
+        import pikepdf
+        pk = pikepdf.new()
+        pg = pk.add_blank_page(page_size=(400, 300))
+        fn = pikepdf.Dictionary(FunctionType=2, Domain=[0, 1], C0=[1, 0, 0], C1=[0, 0, 1], N=1)
+        sh = pikepdf.Dictionary(ShadingType=2, ColorSpace=pikepdf.Name.DeviceRGB, Coords=[50, 0, 350, 0], Function=fn, Extend=[True, True])
+        pg.Resources = pikepdf.Dictionary(Pattern=pikepdf.Dictionary(P0=pikepdf.Dictionary(PatternType=2, Shading=sh)))
+        pg.Contents = pk.make_stream(b"0 0 0 RG 50 50 m 200 50 l S\n/Pattern cs /P0 scn 50 100 300 100 re f\n")
+        out = io.BytesIO()
+        pk.save(out)
+        _data, rep = pdfcore.apply_removals(out.getvalue(), {0: [{"mode": "objects", "ids": ["0"]}]})
+        self.assertEqual(rep[0].get("drift"), 1)
+        _data, rep = pdfcore.apply_removals(self.sample.read_bytes(), {0: [{"mode": "objects", "ids": ["3", "4"]}]})
+        self.assertNotIn("drift", rep[0])
+
     def test_state_save(self):
         meta = self.open_sample()
         self.req("PUT", f"/api/doc/{meta['id']}/state", {"v": 1, "annots": []})

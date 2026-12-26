@@ -145,7 +145,7 @@ export function closeDialog(app) {
   const exp = app.doc && app.doc.expires ? new Date(app.doc.expires * 1000).toLocaleDateString("ro-RO") : null;
   const dlg = showModal(`
     <h2>Închizi documentul?</h2>
-    <div class="note">Ai modificări care nu au fost exportate în PDF. Cotele sunt salvate automat pe server${exp ? ` și le regăsești la Recente până pe <b>${exp}</b>` : ""}, dar fișierul PDF pe calculator îl ai doar dacă exporți.</div>
+    <div class="note">Ai modificări care nu au fost exportate în PDF. Cotele sunt salvate automat pe server${exp ? ` și le regăsești la Recente până pe ${exp}` : ""}, dar fișierul PDF pe calculator îl ai doar dacă exporți.</div>
     <div class="cards">
       <button class="card on" id="cExport"><b>Exportă PDF și închide</b><span>Salvezi PDF-ul pe calculator, apoi documentul se închide.</span></button>
       <button class="card" id="cClose"><b>Închide fără export</b><span>Lucrul rămâne pe server; îl redeschizi din Recente.</span></button>
@@ -222,6 +222,7 @@ export function exportDialog(app, opts = {}) {
   const nAnn = app.annots.length;
   const nDel = app.annots.filter((a) => a.type === "redact").length;
   const nPages = app.doc.pages.length;
+  const nRem = app.annots.filter((a) => a.type === "redact" && a.mode !== "cover").length;
   const nOcr = app.ocrPages ? app.ocrPages.size : 0;
   const realScale = Number(app.settings.scale) || 1;
   // a drawing opened from DXF / DWG: its DXF export can be the original drawing plus the annotations
@@ -261,6 +262,7 @@ export function exportDialog(app, opts = {}) {
         </div>
         <div id="ePdfOpts" class="dxfopts">
         <label class="chk" style="font-size:13px"><input type="checkbox" id="eEmbed" checked> Atașează stratul editabil (la redeschidere cotele rămân editabile)</label>
+        ${nRem ? `<div class="note" id="eKeepNote">Stratul editabil include și fișierul original, cu tot ce ai șters din el. Dacă trimiți PDF-ul altcuiva și ștergerea trebuie să fie definitivă, debifează-l.</div>` : ""}
         ${app.annots.some((a) => a.type === "comment") ? `<label class="chk" style="font-size:13px"><input type="checkbox" id="eNotes" checked> Comentariile ca note PDF (vizibile în Acrobat; pe desen nu se tipăresc)</label>` : ""}
         <label class="chk" style="font-size:13px"><input type="checkbox" id="eInk" ${app.settings.ink && app.settings.ink.all ? "checked" : ""}> Liniile originale negre, pentru imprimantă (culorile deschise ies palid)</label>
         <label class="chk" style="font-size:13px"><input type="checkbox" id="eOcr" ${nOcr ? "checked" : "disabled"}> Text recunoscut (OCR) invizibil, ca PDF-ul să fie căutabil${nOcr ? ` (${nOcr} ${nOcr === 1 ? "pagină" : "pagini"})` : " — rulează întâi OCR din „Text”"}</label>
@@ -276,6 +278,7 @@ export function exportDialog(app, opts = {}) {
       </div>
     </div>
     <div class="foot"><span class="muted" id="eMsg"></span><button class="ghost" data-close>Anulează</button><button class="primary" id="eGo">Exportă</button></div>`);
+  if (nRem) dlg.querySelector("#eEmbed").addEventListener("change", (e) => { dlg.querySelector("#eKeepNote").hidden = !e.target.checked; });
   let color = "black";
   let pgMode = "all";
   let fmt = "pdf";
@@ -364,6 +367,7 @@ export function exportDialog(app, opts = {}) {
       const cut = sum("cut");
       const left = sum("partial") + sum("locked");
       app.markExported();
+      const drift = Object.keys(report).filter((n) => report[n].drift).map((n) => Number(n) + 1);
       let dx = "";
       if (stats && stats.source) {
         const st = stats.source;
@@ -380,6 +384,10 @@ export function exportDialog(app, opts = {}) {
       const kb = blob.size / 1024;
       const size = kb >= 1024 ? `${fmtNum(kb / 1024, ",", 1)} MB` : `${Math.max(1, Math.round(kb))} kB`;
       toast(`Exportat ${a.download} (${size})${dx}${removed ? ` · ${removed} obiecte eliminate` : ""}${blackened ? ` · ${blackened} înnegrite` : ""}${cut ? ` · ${cut} linii tăiate la margine` : ""}${left ? ` · ${left} doar acoperite/rămase` : ""}`, dx ? 5000 : 3200);
+      if (drift.length) {
+        // PDFium writes the page again when something is deleted from it, and may lose what it cannot write
+        setTimeout(() => toast(drift.length === 1 ? `Verifică pagina ${drift[0]} în PDF: după ștergerea din original, o parte din desen (umpleri în degrade, spațierea textului) poate arăta altfel.` : `Verifică paginile ${drift.join(", ")} în PDF: după ștergerea din original, o parte din desen (umpleri în degrade, spațierea textului) poate arăta altfel.`, 12000), 2500);
+      }
       if (opts.afterExport) opts.afterExport();
     } catch (e) {
       dlg.querySelector("#eMsg").textContent = e.message;
@@ -443,6 +451,7 @@ export function pagesDialog(app) {
     } catch (e) {
       msg.textContent = e.message;
     }
+    if (!grid.isConnected) return; // the dialog was closed while the server worked
     grid.classList.remove("busy");
     armed = -1;
     render();
@@ -1046,7 +1055,7 @@ export function settingsDialog(app, startPane = null) {
     closeModal();
   });
   show(cur);
-  setTimeout(() => $d(`[data-stab="${cur}"]`).focus(), 0);
+  setTimeout(() => $d(`[data-stab="${cur}"]`)?.focus(), 0); // closed already when Esc comes at once
 }
 
 // ------------------------------------------------------------------ revision compare (V12-6)

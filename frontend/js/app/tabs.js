@@ -92,11 +92,6 @@ export class DocTabs {
     if (!id || (this.doc && this.doc.id === id)) return;
     this._tabFrom = this.doc && this.doc.id;
     await this.loadDoc(id);
-    // a document that no longer exists (deleted, expired): its tab goes
-    if (!this.doc || this.doc.id !== id) {
-      this.tabs = this.tabs.filter((t) => t.id !== id);
-      this.renderDocTabs();
-    }
   }
 
   /** Closes a tab that is not the current one: its work stays on the server (Recent). */

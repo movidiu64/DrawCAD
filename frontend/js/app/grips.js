@@ -344,7 +344,7 @@ export class Grips {
     if (this.cmdAsk) {
       inp.placeholder = "valoare, apoi Enter (Esc renunță)";
       if (box) {
-        box.innerHTML = `<b>${esc(this.cmdAsk.text)}:</b>`;
+        box.innerHTML = `<b>${esc(tr(this.cmdAsk.text))}:</b>`;
         box.hidden = false;
       }
       return;

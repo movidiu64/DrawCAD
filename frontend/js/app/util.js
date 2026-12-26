@@ -1,6 +1,13 @@
 // Small helpers shared by the editor modules (App methods in main.js and js/app/*.js).
 
 
+/** The focus is in a field that takes the typed keys (a text field, a list; not a checkbox or a button). */
+export function typingIn(el = document.activeElement) {
+  if (!el) return false;
+  if (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable) return true;
+  return el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "file"].includes(el.type);
+}
+
 export const round2 = (v) => Math.round(v * 100) / 100;
 /** Today as written on drawings (dd.mm.yyyy). */
 export const today = () => new Date().toLocaleDateString("ro-RO", { day: "2-digit", month: "2-digit", year: "numeric" });
